@@ -13,13 +13,21 @@ class EnsureDefaultLlmProviders
     public function __invoke(): Collection
     {
         foreach (LlmProvider::defaultProviderDefinitions() as $definition) {
-            LlmProvider::query()->firstOrCreate(
-                ['provider' => $definition['provider']],
-                [
+            $provider = LlmProvider::query()->firstOrNew(['provider' => $definition['provider']]);
+
+            if (! $provider->exists) {
+                $provider->fill([
                     'name' => $definition['name'],
                     'priority' => $definition['priority'],
-                ],
-            );
+                ]);
+            }
+
+            $provider->forceFill([
+                'base_url' => $provider->base_url ?: $definition['base_url'],
+                'default_model' => $provider->default_model ?: $definition['default_model'],
+                'supported_models' => $provider->supported_models ?: $definition['supported_models'],
+                'is_custom' => false,
+            ])->save();
         }
 
         return LlmProvider::query()

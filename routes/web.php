@@ -22,6 +22,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
+    Route::post('llm-providers', [LlmProviderController::class, 'store'])
+        ->name('llm-providers.store');
     Route::patch('llm-providers/{llmProvider}', [LlmProviderController::class, 'update'])
         ->name('llm-providers.update');
     Route::patch('llm-providers/{llmProvider}/default', DefaultLlmProviderController::class)
