@@ -1,3 +1,13 @@
+<project-handoff>
+# Project Handoff
+
+- For project-specific context, read `.codex/project-context.md` before making product or architecture decisions.
+- Treat `.codex/project-context.md` as a handoff summary, not as a source of truth for the current working tree. Always confirm current state with `git status --short`, `git log --oneline -5`, and relevant route/test commands before editing.
+- Keep durable rules in this `AGENTS.md` file. Keep phase summaries, completed modules, known next steps, and handoff notes in `.codex/project-context.md`.
+- After meaningful feature commits, update `.codex/project-context.md` in the same commit or in a follow-up documentation commit so new conversations can resume from the latest project context.
+
+</project-handoff>
+
 <laravel-boost-guidelines>
 === foundation rules ===
 
