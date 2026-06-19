@@ -1,0 +1,100 @@
+<?php
+
+use App\Actions\Training\EnsureDefaultTrainingCatalog;
+use App\Models\TrainingSession;
+use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
+
+function createAdminVisibleTrainingSession(array $attributes = []): TrainingSession
+{
+    $topic = app(EnsureDefaultTrainingCatalog::class)();
+    $scenario = $topic->scenarios()->firstOrFail();
+
+    return TrainingSession::query()->create([
+        'visitor_id' => (string) str()->ulid(),
+        'training_topic_id' => $topic->id,
+        'training_scenario_id' => $scenario->id,
+        'delete_token_hash' => hash('sha256', 'admin-test-token'),
+        'status' => TrainingSession::STATUS_FEEDBACK_READY,
+        'concern' => 'relationship_tension',
+        'goal' => 'change_behavior',
+        'original_response' => '你能不能小声一点？',
+        'safety_level' => 'normal',
+        'feedback' => [
+            'strength' => '表达了影响。',
+            'improvement' => '请求可以更具体。',
+            'rewrite_hint' => '补充具体时间。',
+            'suggested_response' => '十二点后可以小声一点吗？',
+            'next_step' => '协商共同规则。',
+            'dimensions' => [
+                'fact_description' => 2,
+                'emotion_expression' => 2,
+                'specific_request' => 2,
+                'tone_stability' => 3,
+                'boundary_expression' => 2,
+            ],
+        ],
+        'expires_at' => now()->addDays(30),
+        ...$attributes,
+    ]);
+}
+
+test('guests cannot view admin training sessions', function () {
+    $this->get(route('admin.training-sessions.index'))
+        ->assertRedirect(route('login'));
+});
+
+test('authenticated users can view and filter training sessions', function () {
+    $this->withoutVite();
+    $user = User::factory()->create();
+    createAdminVisibleTrainingSession();
+    createAdminVisibleTrainingSession([
+        'status' => TrainingSession::STATUS_SAFETY_HOLD,
+        'safety_level' => 'urgent',
+        'feedback' => null,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.training-sessions.index', [
+            'status' => TrainingSession::STATUS_SAFETY_HOLD,
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/training-sessions/Index')
+            ->has('sessions.data', 1)
+            ->where('sessions.data.0.status', TrainingSession::STATUS_SAFETY_HOLD)
+            ->where('stats.total', 2)
+            ->has('statusOptions')
+            ->has('scenarios', 7),
+        );
+});
+
+test('authenticated users can view full training session details', function () {
+    $this->withoutVite();
+    $user = User::factory()->create();
+    $trainingSession = createAdminVisibleTrainingSession([
+        'rewritten_response' => '十二点以后可以尽量小声一点吗？',
+        'status' => TrainingSession::STATUS_COMPLETED,
+        'completed_at' => now(),
+    ]);
+
+    $trainingSession->llmCalls()->create([
+        'provider' => 'deepseek',
+        'model' => 'deepseek-chat',
+        'status' => 'succeeded',
+        'duration_ms' => 800,
+        'input_tokens' => 300,
+        'output_tokens' => 180,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.training-sessions.show', $trainingSession))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/training-sessions/Show')
+            ->where('trainingSession.id', $trainingSession->id)
+            ->where('trainingSession.original_response', '你能不能小声一点？')
+            ->where('trainingSession.feedback.strength', '表达了影响。')
+            ->has('trainingSession.llm_calls', 1),
+        );
+});

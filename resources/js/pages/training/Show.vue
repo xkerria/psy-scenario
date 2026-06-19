@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { Head, Link, useForm, usePage, usePoll } from '@inertiajs/vue3';
+import { BrainCircuit, CircleAlert, LoaderCircle } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { index } from '@/routes/training';
 import { update } from '@/routes/training/sessions';
 
@@ -44,7 +46,12 @@ type Report = {
 
 type TrainingSession = {
     id: string;
-    status: 'feedback_ready' | 'safety_hold' | 'completed';
+    status:
+        | 'processing'
+        | 'feedback_ready'
+        | 'feedback_failed'
+        | 'safety_hold'
+        | 'completed';
     safety_level: string;
     topic: {
         title: string;
@@ -64,6 +71,9 @@ type TrainingSession = {
     feedback_provider: string;
     feedback_model: string;
     prompt_version: string;
+    feedback_error: string | null;
+    feedback_started_at: string | null;
+    feedback_generated_at: string | null;
 };
 
 const props = defineProps<{
@@ -76,6 +86,31 @@ const copied = ref(false);
 const form = useForm({
     rewritten_response: props.trainingSession.rewritten_response ?? '',
 });
+
+const { start: startPolling, stop: stopPolling } = usePoll(
+    1500,
+    {
+        only: ['trainingSession'],
+    },
+    {
+        autoStart: false,
+        mode: 'rest',
+    },
+);
+
+watch(
+    () => props.trainingSession.status,
+    (status) => {
+        if (status === 'processing') {
+            startPolling();
+
+            return;
+        }
+
+        stopPolling();
+    },
+    { immediate: true },
+);
 
 const deleteToken = computed(() => {
     const flash = page.props.flash as { deleteToken?: string | null };
@@ -212,6 +247,77 @@ async function copyReport() {
                     <p class="rounded-lg bg-muted p-4">
                         你的原始输入：{{ trainingSession.original_response }}
                     </p>
+                </CardContent>
+            </Card>
+
+            <Card
+                v-else-if="trainingSession.status === 'processing'"
+                class="overflow-hidden"
+            >
+                <CardHeader>
+                    <div class="flex items-start gap-3">
+                        <div
+                            class="grid size-10 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"
+                        >
+                            <BrainCircuit class="size-5" />
+                        </div>
+                        <div>
+                            <CardTitle>AI 正在分析你的表达</CardTitle>
+                            <CardDescription class="mt-1">
+                                正在结合情境、心理卡点和沟通目标生成反馈，通常需要几秒钟。本页面会自动更新。
+                            </CardDescription>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent class="grid gap-5">
+                    <div
+                        class="flex items-center gap-3 rounded-md border bg-muted/30 p-4 text-sm"
+                    >
+                        <LoaderCircle
+                            class="size-5 animate-spin text-primary"
+                        />
+                        <span>正在评估事实、感受、请求、语气和边界表达…</span>
+                    </div>
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <div class="space-y-3 rounded-md border p-4">
+                            <Skeleton class="h-4 w-28" />
+                            <Skeleton class="h-3 w-full" />
+                            <Skeleton class="h-3 w-5/6" />
+                        </div>
+                        <div class="space-y-3 rounded-md border p-4">
+                            <Skeleton class="h-4 w-32" />
+                            <Skeleton class="h-3 w-full" />
+                            <Skeleton class="h-3 w-3/4" />
+                        </div>
+                    </div>
+                    <p class="text-xs text-muted-foreground">
+                        你可以暂时切换到其他页面；返回本会话后仍会继续显示生成结果。
+                    </p>
+                </CardContent>
+            </Card>
+
+            <Card
+                v-else-if="trainingSession.status === 'feedback_failed'"
+                class="border-destructive/50"
+            >
+                <CardHeader>
+                    <div class="flex items-start gap-3">
+                        <CircleAlert class="mt-0.5 size-5 text-destructive" />
+                        <div>
+                            <CardTitle>本次反馈生成失败</CardTitle>
+                            <CardDescription class="mt-1">
+                                {{
+                                    trainingSession.feedback_error ??
+                                    'AI 服务暂时不可用，请稍后重新开始训练。'
+                                }}
+                            </CardDescription>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent>
+                    <Button as-child>
+                        <Link :href="index()">重新开始训练</Link>
+                    </Button>
                 </CardContent>
             </Card>
 

@@ -1,7 +1,9 @@
 <?php
 
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
+use App\Jobs\GenerateTrainingFeedback;
 use App\Models\TrainingSession;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -42,6 +44,23 @@ test('guest can complete a dormitory communication training session with ULID id
     expect($trainingSession->status)->toBe(TrainingSession::STATUS_COMPLETED)
         ->and($trainingSession->report)->not->toBeNull()
         ->and($trainingSession->report['title'])->toBe('寝室沟通训练报告');
+});
+
+test('normal training session is queued and immediately shows processing state', function () {
+    Queue::fake();
+
+    $this->post(route('training.sessions.store'), defaultTrainingPayload())
+        ->assertRedirect();
+
+    $trainingSession = TrainingSession::query()->firstOrFail();
+
+    expect($trainingSession->status)->toBe(TrainingSession::STATUS_PROCESSING)
+        ->and($trainingSession->feedback)->toBeNull();
+
+    Queue::assertPushed(
+        GenerateTrainingFeedback::class,
+        fn (GenerateTrainingFeedback $job): bool => $job->trainingSessionId === $trainingSession->id,
+    );
 });
 
 test('training catalog exposes practical scenarios concerns goals and response starters', function () {

@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Training;
 
-use App\Contracts\TrainingFeedbackGenerator;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Training\StoreTrainingSessionRequest;
 use App\Http\Requests\Training\UpdateTrainingSessionRequest;
+use App\Jobs\GenerateTrainingFeedback;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Services\Training\TrainingReportBuilder;
@@ -24,7 +24,6 @@ class TrainingSessionController extends Controller
 
     public function store(
         StoreTrainingSessionRequest $request,
-        TrainingFeedbackGenerator $feedbackGenerator,
         TrainingSafetyClassifier $safetyClassifier,
     ): RedirectResponse {
         $validated = $request->validated();
@@ -43,7 +42,7 @@ class TrainingSessionController extends Controller
             'training_scenario_id' => $scenario->id,
             'delete_token_hash' => hash('sha256', $deleteToken),
             'status' => $safetyLevel === 'normal'
-                ? TrainingSession::STATUS_FEEDBACK_READY
+                ? TrainingSession::STATUS_PROCESSING
                 : TrainingSession::STATUS_SAFETY_HOLD,
             'concern' => $validated['concern'],
             'goal' => $validated['goal'],
@@ -53,16 +52,7 @@ class TrainingSessionController extends Controller
         ]);
 
         if ($safetyLevel === 'normal') {
-            $trainingSession->setRelation('scenario', $scenario);
-            $trainingSession->setRelation('topic', $scenario->topic);
-            $feedbackResult = $feedbackGenerator->generate($trainingSession);
-
-            $trainingSession->forceFill([
-                'feedback' => $feedbackResult->feedback,
-                'feedback_provider' => $feedbackResult->provider,
-                'feedback_model' => $feedbackResult->model,
-                'prompt_version' => $feedbackResult->promptVersion,
-            ])->save();
+            GenerateTrainingFeedback::dispatch($trainingSession->id)->afterCommit();
         }
 
         Cookie::queue(self::VISITOR_COOKIE, $visitorId, 60 * 24 * 30);
@@ -90,8 +80,8 @@ class TrainingSessionController extends Controller
     ): RedirectResponse {
         $this->authorizeVisitor($request, $trainingSession);
 
-        if ($trainingSession->status === TrainingSession::STATUS_SAFETY_HOLD) {
-            abort(422, '当前训练已进入安全分流，不能继续提交改写。');
+        if ($trainingSession->status !== TrainingSession::STATUS_FEEDBACK_READY) {
+            abort(422, '当前训练暂时不能提交改写。');
         }
 
         $trainingSession->load(['topic', 'scenario']);
@@ -152,6 +142,9 @@ class TrainingSessionController extends Controller
             'feedback_provider' => $trainingSession->feedback_provider,
             'feedback_model' => $trainingSession->feedback_model,
             'prompt_version' => $trainingSession->prompt_version,
+            'feedback_error' => $trainingSession->feedback_error,
+            'feedback_started_at' => $trainingSession->feedback_started_at?->toISOString(),
+            'feedback_generated_at' => $trainingSession->feedback_generated_at?->toISOString(),
         ];
     }
 }

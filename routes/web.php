@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DefaultLlmProviderController;
 use App\Http\Controllers\LlmProviderController;
 use App\Http\Controllers\Training\TrainingController;
@@ -19,7 +21,12 @@ Route::patch('training/sessions/{trainingSession}', [TrainingSessionController::
     ->name('training.sessions.update');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+    Route::get('admin/training-sessions', [AdminTrainingSessionController::class, 'index'])
+        ->name('admin.training-sessions.index');
+    Route::get('admin/training-sessions/{trainingSession}', [AdminTrainingSessionController::class, 'show'])
+        ->name('admin.training-sessions.show');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
     Route::post('llm-providers', [LlmProviderController::class, 'store'])

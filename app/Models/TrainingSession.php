@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -25,6 +27,9 @@ use Illuminate\Support\Carbon;
  * @property string $feedback_provider
  * @property string $feedback_model
  * @property string $prompt_version
+ * @property string|null $feedback_error
+ * @property Carbon|null $feedback_started_at
+ * @property Carbon|null $feedback_generated_at
  * @property Carbon|null $completed_at
  * @property Carbon|null $expires_at
  * @property Carbon|null $created_at
@@ -46,6 +51,9 @@ use Illuminate\Support\Carbon;
     'feedback_provider',
     'feedback_model',
     'prompt_version',
+    'feedback_started_at',
+    'feedback_generated_at',
+    'feedback_error',
     'completed_at',
     'expires_at',
 ])]
@@ -53,7 +61,11 @@ class TrainingSession extends Model
 {
     use HasUlids;
 
+    public const STATUS_PROCESSING = 'processing';
+
     public const STATUS_FEEDBACK_READY = 'feedback_ready';
+
+    public const STATUS_FEEDBACK_FAILED = 'feedback_failed';
 
     public const STATUS_SAFETY_HOLD = 'safety_hold';
 
@@ -76,6 +88,22 @@ class TrainingSession extends Model
     }
 
     /**
+     * @return HasMany<LlmCall, $this>
+     */
+    public function llmCalls(): HasMany
+    {
+        return $this->hasMany(LlmCall::class);
+    }
+
+    /**
+     * @return HasOne<LlmCall, $this>
+     */
+    public function latestLlmCall(): HasOne
+    {
+        return $this->hasOne(LlmCall::class)->latestOfMany();
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -85,6 +113,8 @@ class TrainingSession extends Model
         return [
             'feedback' => 'array',
             'report' => 'array',
+            'feedback_started_at' => 'datetime',
+            'feedback_generated_at' => 'datetime',
             'completed_at' => 'datetime',
             'expires_at' => 'datetime',
         ];

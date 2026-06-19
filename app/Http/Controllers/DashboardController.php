@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\LlmProvider;
+use App\Models\TrainingSession;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class DashboardController extends Controller
+{
+    public function __invoke(): Response
+    {
+        $total = TrainingSession::query()->count();
+        $completed = TrainingSession::query()
+            ->where('status', TrainingSession::STATUS_COMPLETED)
+            ->count();
+        $activeProvider = LlmProvider::query()
+            ->where('is_default', true)
+            ->where('is_enabled', true)
+            ->first();
+
+        return Inertia::render('Dashboard', [
+            'stats' => [
+                'total' => $total,
+                'today' => TrainingSession::query()->whereDate('created_at', today())->count(),
+                'processing' => TrainingSession::query()->where('status', TrainingSession::STATUS_PROCESSING)->count(),
+                'completed' => $completed,
+                'completion_rate' => $total > 0 ? (int) round(($completed / $total) * 100) : 0,
+                'safety_hold' => TrainingSession::query()->where('status', TrainingSession::STATUS_SAFETY_HOLD)->count(),
+            ],
+            'activeProvider' => $activeProvider === null
+                ? null
+                : [
+                    'name' => $activeProvider->name,
+                    'model' => $activeProvider->default_model,
+                    'configured' => $activeProvider->hasApiKey(),
+                ],
+            'recentSessions' => TrainingSession::query()
+                ->select(['id', 'training_scenario_id', 'status', 'feedback_provider', 'created_at'])
+                ->with('scenario:id,title')
+                ->latest()
+                ->limit(6)
+                ->get()
+                ->map(fn (TrainingSession $session): array => [
+                    'id' => $session->id,
+                    'scenario' => $session->scenario->title,
+                    'status' => $session->status,
+                    'provider' => $session->feedback_provider,
+                    'created_at' => $session->created_at?->toISOString(),
+                ]),
+        ]);
+    }
+}

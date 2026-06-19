@@ -252,8 +252,8 @@ function submit() {
                         >
                             {{
                                 form.processing
-                                    ? 'AI 正在分析...'
-                                    : '生成 AI 训练反馈'
+                                    ? '正在创建会话...'
+                                    : '提交并开始 AI 分析'
                             }}
                         </Button>
                     </CardContent>

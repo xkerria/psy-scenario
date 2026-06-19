@@ -1,7 +1,7 @@
 # PsyScenario Project Context
 
 Last updated: 2026-06-19
-Latest reviewed commit: `77c1ddf feat: 增强 LLM 供应商配置与模型选择`
+Latest reviewed commit: `f79e08c feat: 接入真实 LLM 训练反馈能力`
 
 ## Project Goal
 
@@ -29,7 +29,7 @@ Use Laravel Boost documentation search before Laravel ecosystem code changes, as
 - Do not use default auto-increment primary keys for application data. Use Laravel native ULIDs.
 - `User` and business models should use `HasUlids`.
 - Anonymous training pages are front-facing application pages. They must not be rendered inside the backend `AppLayout`.
-- Backend/admin pages include `dashboard`, `settings/*`, and `llm-providers`.
+- Backend/admin pages include `dashboard`, `settings/*`, `llm-providers`, and `admin/training-sessions/*`.
 - Route calls from Vue should use Wayfinder imports from `@/actions` or `@/routes`, not hardcoded URLs.
 - LLM integration should be provider-configurable. Avoid hardcoding the product to one vendor such as DeepSeek.
 - LLM API keys must not be displayed in full and must be encrypted at rest.
@@ -72,7 +72,8 @@ Key frontend files:
 Behavior:
 
 - Anonymous users can select a scenario, concern, goal, and original response.
-- The application currently uses fake structured feedback.
+- Normal sessions dispatch real LLM feedback generation to the configured queue.
+- The result page polls while feedback is processing and presents explicit processing, ready, failed, and safety hold states.
 - Users can rewrite their response and receive a training report.
 - High-risk content is diverted to a safety hold state.
 
@@ -154,6 +155,43 @@ Behavior:
 - Runtime controls are available through `LLM_CONNECT_TIMEOUT`, `LLM_TIMEOUT`, and `LLM_MAX_TOKENS`.
 - Prompt version is `dorm-feedback-v2`.
 
+### Asynchronous Feedback Generation
+
+Key files:
+
+- `app/Jobs/GenerateTrainingFeedback.php`
+- `database/migrations/2026_06_19_101627_add_feedback_processing_fields_to_training_sessions_table.php`
+- `resources/js/pages/training/Show.vue`
+
+Behavior:
+
+- Normal training submissions are created with `processing` status and dispatch `GenerateTrainingFeedback` after the database transaction commits.
+- The unique queued job records processing start and completion timestamps, retries transient failures, and stores a user-safe failure message after exhausting attempts.
+- Feedback statuses are `processing`, `feedback_ready`, `feedback_failed`, `safety_hold`, and `completed`.
+- The anonymous result page polls only while a session is processing and stops automatically after reaching a terminal state.
+- Rewritten responses can only be submitted after feedback reaches `feedback_ready`.
+
+### Backend Training Session Management
+
+Routes:
+
+- `GET /admin/training-sessions`
+- `GET /admin/training-sessions/{trainingSession}`
+
+Key files:
+
+- `app/Http/Controllers/Admin/TrainingSessionController.php`
+- `app/Http/Requests/Admin/IndexTrainingSessionRequest.php`
+- `resources/js/pages/admin/training-sessions/Index.vue`
+- `resources/js/pages/admin/training-sessions/Show.vue`
+
+Behavior:
+
+- Authenticated, verified backend users can browse paginated training sessions.
+- The list supports status, scenario, and session ID prefix filters and displays aggregate status counts.
+- The detail page shows inputs, generated feedback, rewritten report, processing metadata, and privacy-safe LLM call diagnostics.
+- The backend dashboard now displays live session statistics, the active LLM provider, and recent sessions.
+
 ### Expanded Training Catalog
 
 - Dormitory training catalog version is now 2.
@@ -169,6 +207,9 @@ Important test files:
 - `tests/Unit/FakeTrainingFeedbackGeneratorTest.php`
 - `tests/Feature/LlmProviderSettingsTest.php`
 - `tests/Feature/LlmTrainingFeedbackTest.php`
+- `tests/Feature/GenerateTrainingFeedbackJobTest.php`
+- `tests/Feature/AdminTrainingSessionTest.php`
+- `tests/Feature/DashboardTest.php`
 - Existing auth/settings tests remain relevant.
 
 Typical verification commands:
@@ -215,7 +256,6 @@ Do not blindly change `.env` to `127.0.0.1` if the Laravel app is running inside
 
 - Add an authenticated provider connection test button with a short diagnostic response.
 - Add an admin-only LLM call metrics page based on `llm_calls`.
-- Add optional asynchronous generation if response latency becomes a usability issue.
 - Add prompt evaluation fixtures reviewed by psychology or student-affairs domain experts.
 - Add data retention cleanup for expired training sessions and their cascaded LLM call logs.
 
