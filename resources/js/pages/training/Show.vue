@@ -19,6 +19,9 @@ type Feedback = {
     strength: string;
     improvement: string;
     rewrite_hint: string;
+    suggested_response: string;
+    next_step: string;
+    source_notice?: string;
     dimensions: Record<string, number>;
 };
 
@@ -35,6 +38,7 @@ type Report = {
     };
     rewritten_response: string;
     improvements: string[];
+    suggested_response: string;
     next_suggestion: string;
 };
 
@@ -214,15 +218,22 @@ async function copyReport() {
             <template v-else>
                 <Card>
                     <CardHeader>
-                        <CardTitle>AI 模拟反馈</CardTitle>
+                        <CardTitle>AI 沟通训练反馈</CardTitle>
                         <CardDescription>
-                            当前使用 {{ trainingSession.feedback_provider }} /
-                            {{
-                                trainingSession.feedback_model
-                            }}，后续可替换为真实 LLM。
+                            由 {{ trainingSession.feedback_provider }} /
+                            {{ trainingSession.feedback_model }}
+                            生成，提示词版本
+                            {{ trainingSession.prompt_version }}。
                         </CardDescription>
                     </CardHeader>
                     <CardContent class="grid gap-5">
+                        <p
+                            v-if="trainingSession.feedback?.source_notice"
+                            class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                        >
+                            {{ trainingSession.feedback.source_notice }}
+                        </p>
+
                         <div class="rounded-lg bg-muted p-4 text-sm leading-6">
                             <p class="font-medium">你的原始表达</p>
                             <p class="mt-2">
@@ -279,6 +290,30 @@ async function copyReport() {
                             >
                                 {{ trainingSession.feedback.rewrite_hint }}
                             </div>
+
+                            <div class="grid gap-4 md:grid-cols-2">
+                                <div class="rounded-lg border p-4">
+                                    <p class="text-sm font-medium">参考表达</p>
+                                    <p
+                                        class="mt-2 text-sm leading-6 text-muted-foreground"
+                                    >
+                                        {{
+                                            trainingSession.feedback
+                                                .suggested_response
+                                        }}
+                                    </p>
+                                </div>
+                                <div class="rounded-lg border p-4">
+                                    <p class="text-sm font-medium">
+                                        对方没有配合时
+                                    </p>
+                                    <p
+                                        class="mt-2 text-sm leading-6 text-muted-foreground"
+                                    >
+                                        {{ trainingSession.feedback.next_step }}
+                                    </p>
+                                </div>
+                            </div>
                         </div>
                     </CardContent>
                 </Card>
@@ -334,7 +369,8 @@ async function copyReport() {
                             trainingSession.report.title
                         }}</CardTitle>
                         <CardDescription>
-                            这份报告由规则模板生成，便于后续科研导出和专家复核。
+                            报告整理了本次 AI
+                            反馈和你的改写，便于复盘与继续练习。
                         </CardDescription>
                     </CardHeader>
                     <CardContent class="grid gap-4 text-sm leading-6">

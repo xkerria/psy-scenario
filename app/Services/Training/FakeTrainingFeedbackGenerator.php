@@ -3,6 +3,7 @@
 namespace App\Services\Training;
 
 use App\Contracts\TrainingFeedbackGenerator;
+use App\Data\Training\TrainingFeedbackResult;
 use App\Models\TrainingSession;
 use Illuminate\Support\Str;
 
@@ -10,25 +11,32 @@ class FakeTrainingFeedbackGenerator implements TrainingFeedbackGenerator
 {
     public function __construct(private readonly TrainingSafetyClassifier $safetyClassifier) {}
 
-    public function generate(TrainingSession $trainingSession): array
+    public function generate(TrainingSession $trainingSession): TrainingFeedbackResult
     {
         $text = Str::of($trainingSession->original_response)->squish()->toString();
         $safetyLevel = $this->safetyClassifier->classify($text);
 
         if ($safetyLevel !== 'normal') {
-            return [
-                'safety_level' => $safetyLevel,
-                'strength' => '你愿意把当前困扰写出来，这是寻求支持的第一步。',
-                'improvement' => '当前内容已经超出普通沟通训练范围，不适合继续生成训练反馈。',
-                'rewrite_hint' => '请先联系可信任的人、辅导员、心理中心或当地紧急服务。',
-                'dimensions' => [
-                    'fact_description' => 0,
-                    'emotion_expression' => 0,
-                    'specific_request' => 0,
-                    'tone_stability' => 0,
-                    'boundary_expression' => 0,
+            return new TrainingFeedbackResult(
+                feedback: [
+                    'safety_level' => $safetyLevel,
+                    'strength' => '你愿意把当前困扰写出来，这是寻求支持的第一步。',
+                    'improvement' => '当前内容已经超出普通沟通训练范围，不适合继续生成训练反馈。',
+                    'rewrite_hint' => '请先联系可信任的人、辅导员、心理中心或当地紧急服务。',
+                    'suggested_response' => '请先暂停当前冲突沟通，联系能够及时提供支持的人。',
+                    'next_step' => '优先确保自己和他人的安全，并尽快寻求现实中的专业支持。',
+                    'dimensions' => [
+                        'fact_description' => 0,
+                        'emotion_expression' => 0,
+                        'specific_request' => 0,
+                        'tone_stability' => 0,
+                        'boundary_expression' => 0,
+                    ],
                 ],
-            ];
+                provider: 'fake',
+                model: 'fake-v1',
+                promptVersion: 'dorm-feedback-v1',
+            );
         }
 
         $factScore = $this->scoreFactDescription($text);
@@ -37,21 +45,28 @@ class FakeTrainingFeedbackGenerator implements TrainingFeedbackGenerator
         $toneScore = $this->scoreToneStability($text);
         $boundaryScore = $this->scoreBoundaryExpression($text);
 
-        return [
-            'safety_level' => 'normal',
-            'strength' => $requestScore > 0
-                ? '你的表达已经提出了希望对方调整的方向，这是一次有效沟通的起点。'
-                : '你的表达已经说出了自己受到影响，这比继续压着不说更有助于解决问题。',
-            'improvement' => $this->buildImprovement($factScore, $emotionScore, $requestScore, $toneScore),
-            'rewrite_hint' => '可以尝试使用“事实 + 感受 + 具体请求”的结构：这几天晚上____以后，我听到____，会____。我们能不能____？',
-            'dimensions' => [
-                'fact_description' => $factScore,
-                'emotion_expression' => $emotionScore,
-                'specific_request' => $requestScore,
-                'tone_stability' => $toneScore,
-                'boundary_expression' => $boundaryScore,
+        return new TrainingFeedbackResult(
+            feedback: [
+                'safety_level' => 'normal',
+                'strength' => $requestScore > 0
+                    ? '你的表达已经提出了希望对方调整的方向，这是一次有效沟通的起点。'
+                    : '你的表达已经说出了自己受到影响，这比继续压着不说更有助于解决问题。',
+                'improvement' => $this->buildImprovement($factScore, $emotionScore, $requestScore, $toneScore),
+                'rewrite_hint' => '可以尝试使用“事实 + 感受 + 具体请求”的结构：这几天晚上____以后，我听到____，会____。我们能不能____？',
+                'suggested_response' => '这几天晚上十二点以后声音比较明显，我会很难入睡。我们能不能约定十二点以后降低音量，或者改用打字？',
+                'next_step' => '如果对方暂时没有配合，可以先确认彼此作息，再一起约定一个双方都能执行的时间和音量标准。',
+                'dimensions' => [
+                    'fact_description' => $factScore,
+                    'emotion_expression' => $emotionScore,
+                    'specific_request' => $requestScore,
+                    'tone_stability' => $toneScore,
+                    'boundary_expression' => $boundaryScore,
+                ],
             ],
-        ];
+            provider: 'fake',
+            model: 'fake-v1',
+            promptVersion: 'dorm-feedback-v1',
+        );
     }
 
     private function scoreFactDescription(string $text): int

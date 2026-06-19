@@ -27,7 +27,9 @@ class TrainingReportBuilder
             ],
             'rewritten_response' => $trainingSession->rewritten_response,
             'improvements' => $this->improvements($feedback['dimensions'] ?? []),
-            'next_suggestion' => '下次可以继续练习“理解对方 + 重申需求 + 提出具体约定”的二次回应。',
+            'suggested_response' => $feedback['suggested_response'] ?? '',
+            'next_suggestion' => $feedback['next_step']
+                ?? '下次可以继续练习“理解对方 + 重申需求 + 提出具体约定”的二次回应。',
         ];
     }
 

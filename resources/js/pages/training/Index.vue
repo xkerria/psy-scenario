@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ type Scenario = {
     title: string;
     description: string;
     situation_prompt: string;
+    response_starter: string;
 };
 
 type Topic = {
@@ -32,6 +34,7 @@ const props = defineProps<{
     scenarios: Scenario[];
     concerns: Record<string, string>;
     goals: Record<string, string>;
+    aiProvider: string | null;
 }>();
 
 const firstScenarioId = props.scenarios[0]?.id ?? '';
@@ -45,6 +48,10 @@ const form = useForm({
     original_response: '',
     consent_accepted: false,
 });
+
+const selectedScenario = computed(() =>
+    props.scenarios.find((scenario) => scenario.id === form.scenario_id),
+);
 
 function submit() {
     form.submit(store());
@@ -62,9 +69,16 @@ function submit() {
                 class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
             >
                 <div class="flex flex-col gap-2">
-                    <Badge class="w-fit"
-                        >AI 心理技能训练 · v{{ topic.version }}</Badge
-                    >
+                    <div class="flex flex-wrap items-center gap-2">
+                        <Badge>AI 心理技能训练 · v{{ topic.version }}</Badge>
+                        <Badge variant="outline">
+                            {{
+                                aiProvider
+                                    ? `${aiProvider} 已就绪`
+                                    : '本地规则回退可用'
+                            }}
+                        </Badge>
+                    </div>
                     <h1
                         class="text-3xl font-semibold tracking-tight sm:text-4xl"
                     >
@@ -188,7 +202,8 @@ function submit() {
                     <CardHeader>
                         <CardTitle>4. 写下你的第一句话</CardTitle>
                         <CardDescription>
-                            请写你真实可能说出口的一句话，不需要一开始就写得很完美。
+                            请写你真实可能说出口的一句话。AI
+                            会结合情境、卡点和目标给出具体反馈，不需要一开始就写得完美。
                         </CardDescription>
                     </CardHeader>
                     <CardContent class="grid gap-4">
@@ -196,7 +211,10 @@ function submit() {
                             v-model="form.original_response"
                             class="min-h-32 rounded-lg border bg-background p-3 text-sm shadow-xs transition outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                             maxlength="500"
-                            placeholder="例如：你能不能小声点，我都睡不着了。"
+                            :placeholder="
+                                selectedScenario?.response_starter ??
+                                '写下你真实可能说出口的一句话。'
+                            "
                         />
                         <div
                             class="flex items-center justify-between text-xs text-muted-foreground"
@@ -222,7 +240,9 @@ function submit() {
                                 type="checkbox"
                             />
                             <span>
-                                我了解本工具只用于沟通技能训练，不提供心理诊断；请勿填写姓名、学号、手机号等身份信息。
+                                我了解本工具只用于沟通技能训练，不提供心理诊断；输入内容可能发送给当前配置的
+                                AI
+                                服务用于生成反馈，请勿填写姓名、学号、手机号等身份信息。
                             </span>
                         </label>
                         <Button
@@ -230,7 +250,11 @@ function submit() {
                             type="submit"
                             :disabled="form.processing"
                         >
-                            {{ form.processing ? '生成中...' : '生成训练反馈' }}
+                            {{
+                                form.processing
+                                    ? 'AI 正在分析...'
+                                    : '生成 AI 训练反馈'
+                            }}
                         </Button>
                     </CardContent>
                     <CardContent

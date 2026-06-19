@@ -3,6 +3,7 @@
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
 use App\Models\TrainingSession;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function defaultTrainingPayload(): array
 {
@@ -41,6 +42,20 @@ test('guest can complete a dormitory communication training session with ULID id
     expect($trainingSession->status)->toBe(TrainingSession::STATUS_COMPLETED)
         ->and($trainingSession->report)->not->toBeNull()
         ->and($trainingSession->report['title'])->toBe('寝室沟通训练报告');
+});
+
+test('training catalog exposes practical scenarios concerns goals and response starters', function () {
+    $this->withoutVite();
+
+    $this->get(route('training.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('training/Index')
+            ->has('scenarios', 7)
+            ->has('concerns', 7)
+            ->has('goals', 7)
+            ->where('scenarios.0.response_starter', fn (string $starter): bool => str_contains($starter, '例如：')),
+        );
 });
 
 test('urgent content is diverted to safety hold', function () {

@@ -1,13 +1,13 @@
 # PsyScenario Project Context
 
-Last updated: 2026-06-16
-Latest reviewed commit: `56b1681 feat: 增加匿名训练与后台 LLM 配置能力`
+Last updated: 2026-06-19
+Latest reviewed commit: `77c1ddf feat: 增强 LLM 供应商配置与模型选择`
 
 ## Project Goal
 
 This is a Laravel 13 + Inertia Vue 3 application for AI-assisted psychological skill training.
 
-The current product direction is an anonymous communication training MVP with a future path toward configurable LLM providers. During development, the application may use fake AI feedback and does not need to call a real LLM unless explicitly requested.
+The current product direction is an anonymous communication training MVP backed by configurable real LLM providers, with deterministic local feedback as a failure fallback.
 
 ## Technical Stack
 
@@ -92,6 +92,7 @@ This prevents anonymous training pages from appearing inside the management UI.
 Route:
 
 - `GET /llm-providers`
+- `POST /llm-providers`
 - `PATCH /llm-providers/{llmProvider}`
 - `PATCH /llm-providers/{llmProvider}/default`
 
@@ -102,8 +103,10 @@ Key files:
 - `app/Http/Controllers/LlmProviderController.php`
 - `app/Http/Controllers/DefaultLlmProviderController.php`
 - `app/Http/Requests/LlmProvider/UpdateLlmProviderRequest.php`
+- `app/Http/Requests/LlmProvider/StoreLlmProviderRequest.php`
 - `resources/js/pages/llm-providers/Index.vue`
 - `database/migrations/2026_06_16_080620_create_llm_providers_table.php`
+- `database/migrations/2026_06_16_101923_add_configuration_fields_to_llm_providers_table.php`
 
 Supported provider records:
 
@@ -121,7 +124,42 @@ Behavior:
 - The page displays only whether the key is configured and a short suffix preview.
 - Saving with a blank API key keeps the existing credential.
 - Setting a default provider also enables it and clears other defaults.
-- This module manages configuration only. It does not yet call real LLM APIs.
+- Providers have editable comma-separated supported model lists and one selected active model.
+- Custom OpenAI-compatible providers can be created.
+
+### Real LLM Training Feedback
+
+Key files:
+
+- `app/Contracts/LlmClient.php`
+- `app/Data/Llm/LlmChatRequest.php`
+- `app/Data/Llm/LlmChatResponse.php`
+- `app/Data/Training/TrainingFeedbackResult.php`
+- `app/Services/Llm/OpenAiCompatibleClient.php`
+- `app/Services/Llm/AnthropicClient.php`
+- `app/Services/Llm/LlmClientManager.php`
+- `app/Services/Training/LlmTrainingFeedbackGenerator.php`
+- `app/Services/Training/TrainingFeedbackPromptBuilder.php`
+- `app/Models/LlmCall.php`
+- `database/migrations/2026_06_19_094943_create_llm_calls_table.php`
+
+Behavior:
+
+- OpenAI, Gemini, Qwen, DeepSeek, Doubao, and custom providers use the OpenAI-compatible Chat Completions protocol.
+- Anthropic uses the Messages API with its required headers and response shape.
+- The active enabled default provider generates structured Chinese communication feedback.
+- Responses are schema-validated before being shown or recorded as successful.
+- Missing configuration, request errors, and invalid output automatically fall back to the local rule generator.
+- LLM call logs store provider, model, status, latency, token counts, and error type only. Prompts, learner text, API keys, and model output are not logged.
+- Runtime controls are available through `LLM_CONNECT_TIMEOUT`, `LLM_TIMEOUT`, and `LLM_MAX_TOKENS`.
+- Prompt version is `dorm-feedback-v2`.
+
+### Expanded Training Catalog
+
+- Dormitory training catalog version is now 2.
+- Seven scenarios cover noise, cleaning, personal belongings, lights and temperature, visitors and privacy, shared expenses, and video calls.
+- Seven psychological concerns and seven communication goals are available.
+- Each scenario provides a contextual response starter in the frontend.
 
 ## Tests
 
@@ -130,6 +168,7 @@ Important test files:
 - `tests/Feature/TrainingFlowTest.php`
 - `tests/Unit/FakeTrainingFeedbackGeneratorTest.php`
 - `tests/Feature/LlmProviderSettingsTest.php`
+- `tests/Feature/LlmTrainingFeedbackTest.php`
 - Existing auth/settings tests remain relevant.
 
 Typical verification commands:
@@ -174,15 +213,11 @@ Do not blindly change `.env` to `127.0.0.1` if the Laravel app is running inside
 
 ## Recommended Next Work
 
-The next major feature should be a real LLM adapter layer:
-
-- Define a provider-neutral LLM client contract.
-- Add request/response DTOs for chat-style interactions.
-- Implement an OpenAI-compatible adapter first for DeepSeek, Qwen, Doubao, and OpenAI-compatible endpoints.
-- Add separate adapters for Claude and Gemini where their APIs differ.
-- Let `TrainingFeedbackGenerator` select fake or real generation through configuration.
-- Add timeouts, retries, failure fallback, prompt versioning, and call logging.
-- Keep fake generation available for local development and tests.
+- Add an authenticated provider connection test button with a short diagnostic response.
+- Add an admin-only LLM call metrics page based on `llm_calls`.
+- Add optional asynchronous generation if response latency becomes a usability issue.
+- Add prompt evaluation fixtures reviewed by psychology or student-affairs domain experts.
+- Add data retention cleanup for expired training sessions and their cascaded LLM call logs.
 
 ## New Conversation Checklist
 

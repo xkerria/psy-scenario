@@ -53,8 +53,15 @@ class TrainingSessionController extends Controller
         ]);
 
         if ($safetyLevel === 'normal') {
+            $trainingSession->setRelation('scenario', $scenario);
+            $trainingSession->setRelation('topic', $scenario->topic);
+            $feedbackResult = $feedbackGenerator->generate($trainingSession);
+
             $trainingSession->forceFill([
-                'feedback' => $feedbackGenerator->generate($trainingSession),
+                'feedback' => $feedbackResult->feedback,
+                'feedback_provider' => $feedbackResult->provider,
+                'feedback_model' => $feedbackResult->model,
+                'prompt_version' => $feedbackResult->promptVersion,
             ])->save();
         }
 

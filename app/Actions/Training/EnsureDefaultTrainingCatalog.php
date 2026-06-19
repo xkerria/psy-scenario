@@ -10,6 +10,11 @@ class EnsureDefaultTrainingCatalog
 {
     public function __invoke(): TrainingTopic
     {
+        TrainingTopic::query()
+            ->where('slug', DormitoryTrainingContent::topicSlug())
+            ->where('version', '!=', DormitoryTrainingContent::topicVersion())
+            ->update(['is_active' => false]);
+
         $topic = TrainingTopic::query()->updateOrCreate(
             [
                 'slug' => DormitoryTrainingContent::topicSlug(),

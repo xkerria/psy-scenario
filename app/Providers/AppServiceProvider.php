@@ -3,7 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\TrainingFeedbackGenerator;
-use App\Services\Training\FakeTrainingFeedbackGenerator;
+use App\Services\Training\LlmTrainingFeedbackGenerator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +17,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(TrainingFeedbackGenerator::class, FakeTrainingFeedbackGenerator::class);
+        $this->app->bind(TrainingFeedbackGenerator::class, LlmTrainingFeedbackGenerator::class);
     }
 
     /**
