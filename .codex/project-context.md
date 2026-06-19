@@ -1,13 +1,26 @@
 # PsyScenario Project Context
 
 Last updated: 2026-06-19
-Latest reviewed commit: `f79e08c feat: 接入真实 LLM 训练反馈能力`
+Latest reviewed commit: `4137f5e feat: 增加后台训练会话管理与异步 AI 反馈`
 
 ## Project Goal
 
 This is a Laravel 13 + Inertia Vue 3 application for AI-assisted psychological skill training.
 
-The current product direction is an anonymous communication training MVP backed by configurable real LLM providers, with deterministic local feedback as a failure fallback.
+The current product direction is a usable communication training MVP with anonymous learner workflows, configurable real LLM providers, asynchronous feedback generation, and authenticated operational views.
+
+## Current Handoff Snapshot
+
+The latest conversation completed and committed the first operational AI training workflow:
+
+- LLM providers are configurable from the backend, including common presets and custom OpenAI-compatible providers.
+- Anonymous training submissions now dispatch real AI feedback generation through the queue.
+- The learner result page polls during processing and handles ready, failed, completed, and safety hold states.
+- Authenticated, verified users can browse and inspect training sessions from the backend.
+- The dashboard now uses real session and provider data instead of placeholder content.
+- The feature commit is `4137f5e`.
+
+The working tree was clean immediately after that feature commit. Always verify this again at the start of the next conversation.
 
 ## Technical Stack
 
@@ -33,6 +46,9 @@ Use Laravel Boost documentation search before Laravel ecosystem code changes, as
 - Route calls from Vue should use Wayfinder imports from `@/actions` or `@/routes`, not hardcoded URLs.
 - LLM integration should be provider-configurable. Avoid hardcoding the product to one vendor such as DeepSeek.
 - LLM API keys must not be displayed in full and must be encrypted at rest.
+- Training feedback generation is asynchronous and requires an active queue worker outside the test environment.
+- LLM diagnostics must remain privacy-safe and must not store prompts, learner text, API keys, or raw model responses.
+- Backend routes currently mean authenticated and email-verified access; no role or permission system exists yet.
 
 ## Completed Modules
 
@@ -191,6 +207,7 @@ Behavior:
 - The list supports status, scenario, and session ID prefix filters and displays aggregate status counts.
 - The detail page shows inputs, generated feedback, rewritten report, processing metadata, and privacy-safe LLM call diagnostics.
 - The backend dashboard now displays live session statistics, the active LLM provider, and recent sessions.
+- The current route boundary is management-oriented but is not role-based authorization.
 
 ### Expanded Training Catalog
 
@@ -227,6 +244,20 @@ npm run build
 Known build note:
 
 - `npm run build` may emit Rolldown `INVALID_ANNOTATION` warnings from `node_modules/reka-ui/node_modules/@vueuse/core/dist/index.js`. The build still succeeds; this is dependency output, not project code.
+- Do not run `npm run build` concurrently with tests that render Inertia pages. The Vite manifest can be replaced while tests are reading it, causing a transient missing font asset error.
+
+Latest verification for commit `4137f5e`:
+
+- Pest: 55 passed, 4 skipped, 259 assertions.
+- Laravel Pint passed.
+- PHPStan passed with zero errors.
+- Prettier check passed.
+- ESLint passed.
+- Vue TypeScript check passed.
+- Production frontend build passed with the known dependency annotation warnings.
+- `GET /training` returned HTTP 200.
+- `GET /admin/training-sessions` redirected unauthenticated requests to `/login`.
+- Browser screenshot verification was not completed because the in-app browser instance was unavailable.
 
 ## Local Runtime Notes
 
@@ -252,10 +283,29 @@ DB_HOST=127.0.0.1 php artisan migrate
 
 Do not blindly change `.env` to `127.0.0.1` if the Laravel app is running inside Sail, because the container should use `DB_HOST=mysql`.
 
+Queue runtime:
+
+- `composer run dev` starts `php artisan queue:listen` together with the app server, logs, and Vite.
+- `sail up` starts the application containers but does not start a queue worker by itself.
+- For standalone Sail development, run `./vendor/bin/sail artisan queue:work --sleep=1 --tries=2 --timeout=45`.
+- Production must supervise a persistent queue worker and restart it during deployments.
+
+Wayfinder generation:
+
+- After backend route changes used by Vue, run `php artisan wayfinder:generate --with-form --no-interaction`.
+- If direct host execution cannot resolve the Sail MySQL hostname, route generation can use an isolated SQLite connection:
+
+```bash
+DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction
+```
+
 ## Recommended Next Work
 
 - Add an authenticated provider connection test button with a short diagnostic response.
 - Add an admin-only LLM call metrics page based on `llm_calls`.
+- Add role or permission based authorization before treating backend session data as administrator-only.
+- Add retry or regeneration controls for sessions that reach `feedback_failed`.
+- Add queue monitoring and failed-job operational tooling for deployment.
 - Add prompt evaluation fixtures reviewed by psychology or student-affairs domain experts.
 - Add data retention cleanup for expired training sessions and their cascaded LLM call logs.
 

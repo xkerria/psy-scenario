@@ -8,6 +8,34 @@
 
 </project-handoff>
 
+<project-development-rules>
+# Project Development Rules
+
+## Training Feedback Jobs
+
+- Training feedback generation is queue-backed. Keep the HTTP request path fast and dispatch feedback jobs only after the training session transaction commits.
+- Queue jobs must be idempotent or unique where appropriate, define bounded retries and timeouts, and persist an explicit terminal failure state that the frontend can render.
+- Any frontend that waits for queued work must provide processing, success, and failure states and must stop polling after reaching a terminal state.
+- `composer run dev` starts the application server, queue listener, Pail, and Vite together. A standalone `sail up` does not start a queue worker; start one separately when testing asynchronous feedback.
+- Production deployments that use asynchronous feedback must run `php artisan queue:work` under a persistent process manager.
+
+## LLM Privacy
+
+- Never store or expose LLM API keys, complete prompts, learner responses, or raw model output in LLM diagnostic logs.
+- LLM call diagnostics may contain provider, model, status, latency, token counts, and sanitized error classification only.
+- Keep the deterministic local feedback generator available as the fallback when provider configuration, transport, or structured output validation fails.
+
+## Backend Authorization
+
+- Current backend management routes use the `auth` and `verified` middleware boundary. Do not imply role-based or administrator-only authorization until a role or permission model is explicitly implemented.
+
+## Verification
+
+- Do not run frontend production builds concurrently with feature tests that render Inertia pages. The build rewrites the Vite manifest and can cause transient missing-asset test failures.
+- After route changes used by Vue, regenerate Wayfinder output before running frontend type checks.
+
+</project-development-rules>
+
 <laravel-boost-guidelines>
 === foundation rules ===
 
