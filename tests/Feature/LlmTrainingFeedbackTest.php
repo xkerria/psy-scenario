@@ -4,56 +4,68 @@ use App\Actions\Llm\EnsureDefaultLlmProviders;
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
 use App\Models\LlmCall;
 use App\Models\LlmProvider;
+use App\Models\TrainingRound;
 use App\Models\TrainingSession;
+use App\Services\Training\LlmTrainingConversationGenerator;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
-function llmTrainingPayload(): array
+function createLlmConversationSession(): TrainingSession
 {
     $topic = app(EnsureDefaultTrainingCatalog::class)();
-    $scenario = $topic->scenarios()->orderBy('sort_order')->firstOrFail();
+    $scenario = $topic->scenarios()->firstOrFail();
 
-    return [
-        'scenario_id' => $scenario->id,
+    return TrainingSession::query()->create([
+        'visitor_id' => (string) str()->ulid(),
+        'training_topic_id' => $topic->id,
+        'training_scenario_id' => $scenario->id,
+        'delete_token_hash' => hash('sha256', 'llm-test-token'),
+        'status' => TrainingSession::STATUS_GENERATING_GOALS,
         'concern' => 'hard_to_start',
-        'goal' => 'find_compromise',
-        'original_response' => '你每天晚上都这么吵，我真的受不了了。',
-        'consent_accepted' => '1',
-    ];
+        'safety_level' => 'normal',
+        'max_rounds' => 5,
+        'expires_at' => now()->addDays(30),
+    ])->load('scenario');
 }
 
 /**
  * @return array<string, mixed>
  */
-function validLlmFeedback(): array
+function validRoundResponse(): array
 {
     return [
-        'strength' => '你已经清楚表达了自己受到影响。',
-        'improvement' => '“每天”和“受不了”容易让对方感到被概括和指责，可以换成具体时间与行为。',
-        'rewrite_hint' => '先描述最近几晚的声音和睡眠影响，再提出十二点后的具体音量约定。',
-        'suggested_response' => '这几天十二点以后语音和键盘声比较明显，我会很难入睡。我们能不能十二点以后降低音量？',
-        'next_step' => '如果对方没有立即同意，可以先了解他的作息，再协商耳机、打字或通话地点。',
-        'dimensions' => [
-            'fact_description' => 1,
-            'emotion_expression' => 2,
-            'specific_request' => 0,
-            'tone_stability' => 1,
-            'boundary_expression' => 2,
+        'roleplay_response' => '我之前没有意识到影响这么大，你希望怎么约定？',
+        'coach_feedback' => [
+            'score' => 8,
+            'strength' => '你说明了具体影响。',
+            'improvement' => '请求还可以更明确。',
+            'next_hint' => '给出具体时间和音量约定。',
+            'dimensions' => [
+                'fact_description' => 2,
+                'emotion_expression' => 2,
+                'specific_request' => 2,
+                'tone_stability' => 3,
+                'boundary_expression' => 2,
+            ],
         ],
     ];
 }
 
-test('default OpenAI-compatible provider generates real training feedback', function () {
+test('OpenAI-compatible provider generates contextual goal options', function () {
     Http::preventStrayRequests();
     Http::fake([
         'api.deepseek.com/chat/completions' => Http::response([
             'choices' => [
-                ['message' => ['content' => json_encode(validLlmFeedback(), JSON_UNESCAPED_UNICODE)]],
+                ['message' => ['content' => json_encode([
+                    'goals' => [
+                        ['value' => 'impact', 'label' => '说明影响', 'description' => '说明噪音如何影响睡眠。'],
+                        ['value' => 'request', 'label' => '提出请求', 'description' => '提出十二点后的音量约定。'],
+                        ['value' => 'rules', 'label' => '协商规则', 'description' => '共同确定寝室安静时间。'],
+                        ['value' => 'boundary', 'label' => '表达边界', 'description' => '说明无法继续接受的情况。'],
+                    ],
+                ], JSON_UNESCAPED_UNICODE)]],
             ],
-            'usage' => [
-                'prompt_tokens' => 420,
-                'completion_tokens' => 260,
-            ],
+            'usage' => ['prompt_tokens' => 300, 'completion_tokens' => 160],
         ]),
     ]);
 
@@ -67,43 +79,29 @@ test('default OpenAI-compatible provider generates real training feedback', func
     ])->save();
     $provider->markAsDefault();
 
-    $this->post(route('training.sessions.store'), llmTrainingPayload())
-        ->assertRedirect();
+    $result = app(LlmTrainingConversationGenerator::class)
+        ->goals(createLlmConversationSession());
 
-    $trainingSession = TrainingSession::query()->firstOrFail();
+    expect($result->provider)->toBe(LlmProvider::PROVIDER_DEEPSEEK)
+        ->and($result->goals)->toHaveCount(4)
+        ->and($result->goals[0]['label'])->toBe('说明影响');
 
-    expect($trainingSession->feedback_provider)->toBe(LlmProvider::PROVIDER_DEEPSEEK)
-        ->and($trainingSession->feedback_model)->toBe('deepseek-v4-flash')
-        ->and($trainingSession->prompt_version)->toBe('dorm-feedback-v2')
-        ->and($trainingSession->feedback['suggested_response'])->toContain('十二点以后')
-        ->and($trainingSession->feedback['dimensions']['specific_request'])->toBe(0);
-
-    $llmCall = LlmCall::query()->firstOrFail();
-
-    expect($llmCall->status)->toBe(LlmCall::STATUS_SUCCEEDED)
-        ->and($llmCall->provider)->toBe(LlmProvider::PROVIDER_DEEPSEEK)
-        ->and($llmCall->input_tokens)->toBe(420)
-        ->and($llmCall->output_tokens)->toBe(260)
-        ->and($llmCall->error_type)->toBeNull();
+    expect(LlmCall::query()->firstOrFail()->status)->toBe(LlmCall::STATUS_SUCCEEDED);
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.deepseek.com/chat/completions'
         && $request->hasHeader('Authorization', 'Bearer deepseek-secret')
-        && $request['model'] === 'deepseek-v4-flash'
-        && str_contains($request['messages'][0]['content'], '沟通技能训练教练')
+        && str_contains($request['messages'][0]['content'], '设计 4 个')
         && str_contains($request['messages'][1]['content'], '不知道怎么开口'));
 });
 
-test('Anthropic provider uses the Messages API protocol', function () {
+test('Anthropic provider generates a roleplay response and coach score', function () {
     Http::preventStrayRequests();
     Http::fake([
         'api.anthropic.com/v1/messages' => Http::response([
             'content' => [
-                ['type' => 'text', 'text' => json_encode(validLlmFeedback(), JSON_UNESCAPED_UNICODE)],
+                ['type' => 'text', 'text' => json_encode(validRoundResponse(), JSON_UNESCAPED_UNICODE)],
             ],
-            'usage' => [
-                'input_tokens' => 400,
-                'output_tokens' => 250,
-            ],
+            'usage' => ['input_tokens' => 400, 'output_tokens' => 220],
         ]),
     ]);
 
@@ -117,25 +115,38 @@ test('Anthropic provider uses the Messages API protocol', function () {
     ])->save();
     $provider->markAsDefault();
 
-    $this->post(route('training.sessions.store'), llmTrainingPayload())
-        ->assertRedirect();
+    $trainingSession = createLlmConversationSession();
+    $trainingSession->forceFill([
+        'status' => TrainingSession::STATUS_ROUND_PROCESSING,
+        'goal' => 'request',
+        'goal_options' => [
+            ['value' => 'request', 'label' => '提出具体请求', 'description' => '练习提出请求'],
+        ],
+    ])->save();
+    $round = $trainingSession->rounds()->create([
+        'round_number' => 1,
+        'status' => TrainingRound::STATUS_PROCESSING,
+        'user_message' => '这几天晚上声音比较大，我很难入睡。',
+    ]);
 
-    expect(TrainingSession::query()->firstOrFail()->feedback_provider)
-        ->toBe(LlmProvider::PROVIDER_ANTHROPIC);
+    $result = app(LlmTrainingConversationGenerator::class)
+        ->round($trainingSession->load(['scenario', 'rounds']), $round);
+
+    expect($result->provider)->toBe(LlmProvider::PROVIDER_ANTHROPIC)
+        ->and($result->coachFeedback['score'])->toBe(8)
+        ->and($result->roleplayResponse)->toContain('希望');
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.anthropic.com/v1/messages'
         && $request->hasHeader('x-api-key', 'anthropic-secret')
-        && $request->hasHeader('anthropic-version', '2023-06-01')
-        && $request['model'] === 'claude-sonnet-4-6'
-        && is_string($request['system']));
+        && $request['model'] === 'claude-sonnet-4-6');
 });
 
-test('invalid LLM output falls back without breaking the training flow', function () {
+test('invalid LLM output falls back without exposing raw content', function () {
     Http::preventStrayRequests();
     Http::fake([
         'api.deepseek.com/chat/completions' => Http::response([
             'choices' => [
-                ['message' => ['content' => 'This is not valid JSON.']],
+                ['message' => ['content' => 'invalid output containing learner text']],
             ],
         ]),
     ]);
@@ -147,15 +158,11 @@ test('invalid LLM output falls back without breaking the training flow', functio
     $provider->forceFill(['api_key' => 'deepseek-secret'])->save();
     $provider->markAsDefault();
 
-    $this->post(route('training.sessions.store'), llmTrainingPayload())
-        ->assertRedirect();
+    $result = app(LlmTrainingConversationGenerator::class)
+        ->goals(createLlmConversationSession());
 
-    $trainingSession = TrainingSession::query()->firstOrFail();
-
-    expect($trainingSession->status)->toBe(TrainingSession::STATUS_FEEDBACK_READY)
-        ->and($trainingSession->feedback_provider)->toBe('fake-fallback')
-        ->and($trainingSession->feedback['source_notice'])->toContain('AI 服务暂时不可用')
-        ->and($trainingSession->feedback['suggested_response'])->not->toBeEmpty();
+    expect($result->provider)->toBe('fake')
+        ->and($result->goals)->toHaveCount(4);
 
     expect(LlmCall::query()->firstOrFail()->status)->toBe(LlmCall::STATUS_FAILED);
 });

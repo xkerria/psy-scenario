@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\TrainingRound;
+use App\Models\TrainingSession;
+use App\Services\Training\LlmTrainingConversationGenerator;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 2;
+
+    public int $timeout = 45;
+
+    public int $uniqueFor = 120;
+
+    /**
+     * @var list<int>
+     */
+    public array $backoff = [5];
+
+    public function __construct(public readonly string $trainingRoundId) {}
+
+    public function handle(LlmTrainingConversationGenerator $generator): void
+    {
+        $round = TrainingRound::query()
+            ->with(['trainingSession.scenario', 'trainingSession.rounds'])
+            ->findOrFail($this->trainingRoundId);
+
+        if (
+            $round->status !== TrainingRound::STATUS_PROCESSING
+            || $round->trainingSession->status !== TrainingSession::STATUS_ROUND_PROCESSING
+        ) {
+            return;
+        }
+
+        $result = $generator->round($round->trainingSession, $round);
+        $shouldGenerateReport = false;
+
+        DB::transaction(function () use ($round, $result, &$shouldGenerateReport): void {
+            $lockedRound = TrainingRound::query()->lockForUpdate()->findOrFail($round->id);
+            $trainingSession = TrainingSession::query()
+                ->lockForUpdate()
+                ->findOrFail($round->training_session_id);
+
+            if (
+                $lockedRound->status !== TrainingRound::STATUS_PROCESSING
+                || $trainingSession->status !== TrainingSession::STATUS_ROUND_PROCESSING
+            ) {
+                return;
+            }
+
+            $lockedRound->forceFill([
+                'status' => TrainingRound::STATUS_COMPLETED,
+                'roleplay_response' => $result->roleplayResponse,
+                'coach_feedback' => $result->coachFeedback,
+                'feedback_provider' => $result->provider,
+                'feedback_model' => $result->model,
+                'prompt_version' => $result->promptVersion,
+                'error' => null,
+                'generated_at' => now(),
+            ])->save();
+
+            $trainingSession->forceFill([
+                'completed_rounds' => $lockedRound->round_number,
+                'feedback_provider' => $result->provider,
+                'feedback_model' => $result->model,
+                'prompt_version' => $result->promptVersion,
+                'feedback_error' => null,
+            ]);
+
+            if ($lockedRound->round_number >= $trainingSession->max_rounds) {
+                $trainingSession->forceFill([
+                    'status' => TrainingSession::STATUS_REPORT_PROCESSING,
+                    'end_reason' => TrainingSession::END_REASON_ROUND_LIMIT,
+                    'report_started_at' => now(),
+                ]);
+                $shouldGenerateReport = true;
+            } else {
+                $trainingSession->status = TrainingSession::STATUS_TRAINING;
+            }
+
+            $trainingSession->save();
+        });
+
+        if ($shouldGenerateReport) {
+            GenerateTrainingReport::dispatch($round->training_session_id)->afterCommit();
+        }
+    }
+
+    public function uniqueId(): string
+    {
+        return $this->trainingRoundId;
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $round = TrainingRound::query()->find($this->trainingRoundId);
+
+        if ($round === null) {
+            return;
+        }
+
+        DB::transaction(function () use ($round): void {
+            TrainingRound::query()
+                ->whereKey($round->id)
+                ->where('status', TrainingRound::STATUS_PROCESSING)
+                ->update([
+                    'status' => TrainingRound::STATUS_FAILED,
+                    'error' => '本轮回应生成失败，请重试。',
+                    'updated_at' => now(),
+                ]);
+
+            TrainingSession::query()
+                ->whereKey($round->training_session_id)
+                ->where('status', TrainingSession::STATUS_ROUND_PROCESSING)
+                ->update([
+                    'status' => TrainingSession::STATUS_TRAINING,
+                    'feedback_error' => '本轮回应生成失败，请重新发送。',
+                    'updated_at' => now(),
+                ]);
+        });
+
+        Log::error('Training round generation job failed.', [
+            'training_round_id' => $this->trainingRoundId,
+            'exception' => $exception?->getMessage(),
+        ]);
+    }
+}

@@ -30,7 +30,9 @@ type SessionSummary = {
     topic: string;
     scenario: string;
     concern: string;
-    goal: string;
+    goal: string | null;
+    completed_rounds: number;
+    max_rounds: number;
     provider: string;
     model: string;
     duration_ms: number | null;
@@ -133,11 +135,11 @@ const formatDate = (value: string | null): string => {
 };
 
 const statusVariant = (status: string) => {
-    if (status === 'completed' || status === 'feedback_ready') {
+    if (status === 'completed') {
         return 'secondary';
     }
 
-    if (status === 'feedback_failed' || status === 'safety_hold') {
+    if (status === 'failed' || status === 'safety_hold') {
         return 'destructive';
     }
 
@@ -151,7 +153,7 @@ const statusVariant = (status: string) => {
     <div class="flex h-full flex-1 flex-col gap-6 overflow-x-auto p-4">
         <Heading
             title="训练会话"
-            description="查看匿名训练流程、AI 生成状态、改写结果和模型调用情况。"
+            description="查看匿名多轮训练、逐轮评分、最终报告和模型调用情况。"
         />
 
         <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -315,7 +317,11 @@ const statusVariant = (status: string) => {
                                 <p
                                     class="mt-1 truncate text-xs text-muted-foreground"
                                 >
-                                    {{ session.goal }}
+                                    {{ session.goal ?? '尚未选择目标' }} ·
+                                    {{ session.completed_rounds }}/{{
+                                        session.max_rounds
+                                    }}
+                                    轮
                                 </p>
                             </td>
                             <td class="px-4 py-3">

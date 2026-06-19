@@ -11,13 +11,25 @@
 <project-development-rules>
 # Project Development Rules
 
-## Training Feedback Jobs
+## Training Processing Jobs
 
-- Training feedback generation is queue-backed. Keep the HTTP request path fast and dispatch feedback jobs only after the training session transaction commits.
+- Training goal generation, per-round roleplay/feedback generation, and final report generation are queue-backed. Keep HTTP request paths fast and dispatch jobs only after the related transaction commits.
 - Queue jobs must be idempotent or unique where appropriate, define bounded retries and timeouts, and persist an explicit terminal failure state that the frontend can render.
 - Any frontend that waits for queued work must provide processing, success, and failure states and must stop polling after reaching a terminal state.
+- Processing states must not remain permanent when a worker is stopped or running stale code. Keep server-side stale-state recovery and user-visible retry controls for goal and report generation; failed round generation must return the session to an interactive state.
+- A completed training round is counted only after both the roleplay response and structured coach feedback are persisted successfully. Failed or retried rounds do not consume the configured round limit.
+- Each training session snapshots `max_rounds` when it is created. Later backend setting changes must not change the limit of an existing session.
 - `composer run dev` starts the application server, queue listener, Pail, and Vite together. A standalone `sail up` does not start a queue worker; start one separately when testing asynchronous feedback.
 - Production deployments that use asynchronous feedback must run `php artisan queue:work` under a persistent process manager.
+- Queue workers are long-lived processes. Restart them after every deployment or code update using `php artisan queue:restart`; otherwise they may continue executing old model constants and job logic.
+
+## Multi-round Training
+
+- The learner flow is conversational: scenario selection, concern selection, AI-generated goal selection, multi-round roleplay, then a final report.
+- The learner controls when to stop, while reaching the session's configured maximum completed rounds automatically ends training and generates the report.
+- Keep roleplay responses and coach feedback visually and structurally separate. Each completed round stores the learner message, roleplay response, total score, dimension scores, strength, improvement, and next hint.
+- Safety classification runs on every learner message. Urgent content stops roleplay immediately and enters the explicit `safety_hold` terminal state without consuming a round.
+- Persist rounds as separate `training_rounds` records. Do not move the conversation history into a single JSON column on `training_sessions`.
 
 ## LLM Privacy
 

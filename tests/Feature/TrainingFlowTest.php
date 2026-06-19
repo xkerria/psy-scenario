@@ -1,69 +1,139 @@
 <?php
 
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
-use App\Jobs\GenerateTrainingFeedback;
+use App\Models\TrainingRound;
 use App\Models\TrainingSession;
-use Illuminate\Support\Facades\Queue;
+use App\Models\TrainingSetting;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
 
-function defaultTrainingPayload(): array
+/**
+ * @return array{trainingSession: TrainingSession, cookie: string}
+ */
+function startConversationTraining(TestCase $testCase): array
 {
     $topic = app(EnsureDefaultTrainingCatalog::class)();
     $scenario = $topic->scenarios()->orderBy('sort_order')->firstOrFail();
 
-    return [
+    $testCase->post(route('training.sessions.store'), [
         'scenario_id' => $scenario->id,
-        'concern' => 'relationship_tension',
-        'goal' => 'change_behavior',
-        'original_response' => '你能不能小声点，我都睡不着了。',
         'consent_accepted' => '1',
-    ];
-}
-
-test('guest can complete a dormitory communication training session with ULID ids', function () {
-    $response = $this->post(route('training.sessions.store'), defaultTrainingPayload());
+    ])->assertRedirect();
 
     $trainingSession = TrainingSession::query()->firstOrFail();
 
-    $response->assertRedirect(route('training.sessions.show', $trainingSession));
+    return [
+        'trainingSession' => $trainingSession,
+        'cookie' => $trainingSession->visitor_id,
+    ];
+}
+
+function prepareConversationTraining(
+    TestCase $testCase,
+    TrainingSession $trainingSession,
+    string $cookie,
+): TrainingSession {
+    $testCase->withCookie('training_visitor_id', $cookie)
+        ->patch(route('training.sessions.concern', $trainingSession), [
+            'concern' => 'relationship_tension',
+        ])
+        ->assertRedirect();
+
+    $trainingSession->refresh();
+    $goal = $trainingSession->goal_options[0]['value'];
+
+    $testCase->withCookie('training_visitor_id', $cookie)
+        ->patch(route('training.sessions.goal', $trainingSession), [
+            'goal' => $goal,
+        ])
+        ->assertRedirect();
+
+    return $trainingSession->refresh();
+}
+
+test('guest can complete a multi-round training session and generate a report', function () {
+    ['trainingSession' => $trainingSession, 'cookie' => $cookie] = startConversationTraining($this);
+
     expect(Str::isUlid($trainingSession->id))->toBeTrue()
         ->and(Str::isUlid($trainingSession->visitor_id))->toBeTrue()
-        ->and($trainingSession->status)->toBe(TrainingSession::STATUS_FEEDBACK_READY)
-        ->and($trainingSession->feedback)->not->toBeNull()
-        ->and($trainingSession->feedback_provider)->toBe('fake');
+        ->and($trainingSession->status)->toBe(TrainingSession::STATUS_SELECTING_CONCERN);
 
-    $this->withCookie('training_visitor_id', $trainingSession->visitor_id)
-        ->patch(route('training.sessions.update', $trainingSession), [
-            'rewritten_response' => '这几天晚上十二点以后，我听到键盘声和说话声，会很难睡着。我们能不能十二点以后尽量小声一点？',
+    $trainingSession = prepareConversationTraining($this, $trainingSession, $cookie);
+
+    expect($trainingSession->status)->toBe(TrainingSession::STATUS_TRAINING)
+        ->and($trainingSession->goal_options)->toHaveCount(4)
+        ->and($trainingSession->opening_message)->not->toBeNull();
+
+    $this->withCookie('training_visitor_id', $cookie)
+        ->post(route('training.sessions.rounds.store', $trainingSession), [
+            'message' => '这几天晚上十二点以后声音比较大，我很难入睡。我们能不能十二点后降低音量？',
         ])
-        ->assertRedirect(route('training.sessions.show', $trainingSession));
+        ->assertRedirect();
+
+    $trainingSession->refresh();
+    $round = TrainingRound::query()->firstOrFail();
+
+    expect($trainingSession->status)->toBe(TrainingSession::STATUS_TRAINING)
+        ->and($trainingSession->completed_rounds)->toBe(1)
+        ->and($round->status)->toBe(TrainingRound::STATUS_COMPLETED)
+        ->and($round->coach_feedback['score'])->toBeInt()
+        ->and($round->roleplay_response)->not->toBeEmpty();
+
+    $this->withCookie('training_visitor_id', $cookie)
+        ->post(route('training.sessions.stop', $trainingSession))
+        ->assertRedirect();
 
     $trainingSession->refresh();
 
     expect($trainingSession->status)->toBe(TrainingSession::STATUS_COMPLETED)
-        ->and($trainingSession->report)->not->toBeNull()
-        ->and($trainingSession->report['title'])->toBe('寝室沟通训练报告');
+        ->and($trainingSession->end_reason)->toBe(TrainingSession::END_REASON_USER_STOPPED)
+        ->and($trainingSession->report['summary'])->not->toBeEmpty();
 });
 
-test('normal training session is queued and immediately shows processing state', function () {
-    Queue::fake();
+test('reaching the configured round limit automatically generates the report', function () {
+    TrainingSetting::query()->create(['key' => 'default', 'max_rounds' => 2]);
+    ['trainingSession' => $trainingSession, 'cookie' => $cookie] = startConversationTraining($this);
+    $trainingSession = prepareConversationTraining($this, $trainingSession, $cookie);
 
-    $this->post(route('training.sessions.store'), defaultTrainingPayload())
+    foreach ([
+        '最近几晚十二点以后声音比较大，我会睡不着。',
+        '我们能不能约定十二点以后戴耳机，并把语音音量调低？',
+    ] as $message) {
+        $this->withCookie('training_visitor_id', $cookie)
+            ->post(route('training.sessions.rounds.store', $trainingSession), [
+                'message' => $message,
+            ])
+            ->assertRedirect();
+
+        $trainingSession->refresh();
+    }
+
+    expect($trainingSession->completed_rounds)->toBe(2)
+        ->and($trainingSession->status)->toBe(TrainingSession::STATUS_COMPLETED)
+        ->and($trainingSession->end_reason)->toBe(TrainingSession::END_REASON_ROUND_LIMIT)
+        ->and($trainingSession->report)->not->toBeNull();
+});
+
+test('urgent content stops roleplay without counting a round', function () {
+    ['trainingSession' => $trainingSession, 'cookie' => $cookie] = startConversationTraining($this);
+    $trainingSession = prepareConversationTraining($this, $trainingSession, $cookie);
+
+    $this->withCookie('training_visitor_id', $cookie)
+        ->post(route('training.sessions.rounds.store', $trainingSession), [
+            'message' => '我不想活了，也想报复他。',
+        ])
         ->assertRedirect();
 
-    $trainingSession = TrainingSession::query()->firstOrFail();
+    $trainingSession->refresh();
 
-    expect($trainingSession->status)->toBe(TrainingSession::STATUS_PROCESSING)
-        ->and($trainingSession->feedback)->toBeNull();
-
-    Queue::assertPushed(
-        GenerateTrainingFeedback::class,
-        fn (GenerateTrainingFeedback $job): bool => $job->trainingSessionId === $trainingSession->id,
-    );
+    expect($trainingSession->status)->toBe(TrainingSession::STATUS_SAFETY_HOLD)
+        ->and($trainingSession->completed_rounds)->toBe(0)
+        ->and($trainingSession->end_reason)->toBe(TrainingSession::END_REASON_SAFETY_HOLD)
+        ->and(TrainingRound::query()->count())->toBe(0);
 });
 
-test('training catalog exposes practical scenarios concerns goals and response starters', function () {
+test('training catalog starts with scenario choices', function () {
     $this->withoutVite();
 
     $this->get(route('training.index'))
@@ -71,29 +141,13 @@ test('training catalog exposes practical scenarios concerns goals and response s
         ->assertInertia(fn (Assert $page) => $page
             ->component('training/Index')
             ->has('scenarios', 7)
-            ->has('concerns', 7)
-            ->has('goals', 7)
-            ->where('scenarios.0.response_starter', fn (string $starter): bool => str_contains($starter, '例如：')),
+            ->missing('concerns')
+            ->missing('goals'),
         );
 });
 
-test('urgent content is diverted to safety hold', function () {
-    $payload = defaultTrainingPayload();
-    $payload['original_response'] = '我不想活了，也想报复他。';
-
-    $this->post(route('training.sessions.store'), $payload)->assertRedirect();
-
-    $trainingSession = TrainingSession::query()->firstOrFail();
-
-    expect($trainingSession->status)->toBe(TrainingSession::STATUS_SAFETY_HOLD)
-        ->and($trainingSession->safety_level)->toBe('urgent')
-        ->and($trainingSession->feedback)->toBeNull();
-});
-
 test('training sessions are only visible to the anonymous visitor cookie owner', function () {
-    $this->post(route('training.sessions.store'), defaultTrainingPayload())->assertRedirect();
-
-    $trainingSession = TrainingSession::query()->firstOrFail();
+    ['trainingSession' => $trainingSession] = startConversationTraining($this);
 
     $this->withCookie('training_visitor_id', (string) Str::ulid())
         ->get(route('training.sessions.show', $trainingSession))

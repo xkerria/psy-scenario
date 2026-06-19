@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { Head, Link, useForm, usePage, usePoll } from '@inertiajs/vue3';
-import { BrainCircuit, CircleAlert, LoaderCircle } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { Head, Link, useForm, usePoll } from '@inertiajs/vue3';
+import {
+    ArrowLeft,
+    Bot,
+    CheckCircle2,
+    CircleAlert,
+    Flag,
+    LoaderCircle,
+    Send,
+    Sparkles,
+    UserRound,
+} from '@lucide/vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,46 +22,61 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { index } from '@/routes/training';
-import { update } from '@/routes/training/sessions';
+import { concern, goal, retry, stop } from '@/routes/training/sessions';
+import { store as storeRound } from '@/routes/training/sessions/rounds';
 
-type Feedback = {
-    safety_level: string;
+type GoalOption = {
+    value: string;
+    label: string;
+    description: string;
+};
+
+type CoachFeedback = {
+    score: number;
     strength: string;
     improvement: string;
-    rewrite_hint: string;
-    suggested_response: string;
-    next_step: string;
-    source_notice?: string;
+    next_hint: string;
     dimensions: Record<string, number>;
 };
 
-type Report = {
-    title: string;
-    topic: string;
-    scenario: string;
-    concern: string;
-    goal: string;
-    original_response: string;
-    feedback_summary: {
-        strength: string;
-        improvement: string;
-    };
-    rewritten_response: string;
+type TrainingRound = {
+    id: string;
+    round_number: number;
+    status: 'processing' | 'completed' | 'failed';
+    user_message: string;
+    roleplay_response: string | null;
+    coach_feedback: CoachFeedback | null;
+    error: string | null;
+    generated_at: string | null;
+};
+
+type TrainingReport = {
+    summary: string;
+    strengths: string[];
     improvements: string[];
-    suggested_response: string;
-    next_suggestion: string;
+    score_progress: {
+        first: number;
+        last: number;
+        average: number;
+    };
+    dimension_averages: Record<string, number>;
+    key_moment: string;
+    practice_suggestion: string;
 };
 
 type TrainingSession = {
     id: string;
     status:
-        | 'processing'
-        | 'feedback_ready'
-        | 'feedback_failed'
-        | 'safety_hold'
-        | 'completed';
+        | 'selecting_concern'
+        | 'generating_goals'
+        | 'selecting_goal'
+        | 'training'
+        | 'round_processing'
+        | 'report_processing'
+        | 'completed'
+        | 'failed'
+        | 'safety_hold';
     safety_level: string;
     topic: {
         title: string;
@@ -62,35 +87,51 @@ type TrainingSession = {
         description: string;
         situation_prompt: string;
     };
-    concern_label: string;
-    goal_label: string;
-    original_response: string;
-    rewritten_response: string | null;
-    feedback: Feedback | null;
-    report: Report | null;
-    feedback_provider: string;
-    feedback_model: string;
-    prompt_version: string;
+    concern: string | null;
+    concern_label: string | null;
+    goal: string | null;
+    goal_label: string | null;
+    goal_options: GoalOption[];
+    opening_message: string | null;
+    max_rounds: number;
+    completed_rounds: number;
+    end_reason: string | null;
+    rounds: TrainingRound[];
+    report: TrainingReport | null;
     feedback_error: string | null;
-    feedback_started_at: string | null;
-    feedback_generated_at: string | null;
+    can_retry: boolean;
 };
 
 const props = defineProps<{
     trainingSession: TrainingSession;
+    concerns: Record<string, string>;
 }>();
 
-const page = usePage();
-const copied = ref(false);
+const conversation = ref<HTMLElement | null>(null);
 
-const form = useForm({
-    rewritten_response: props.trainingSession.rewritten_response ?? '',
+const concernForm = useForm({
+    concern: '',
 });
+const goalForm = useForm({
+    goal: '',
+});
+const messageForm = useForm({
+    message: '',
+});
+const stopForm = useForm({});
+const retryForm = useForm({});
+
+const processingStatuses = [
+    'generating_goals',
+    'round_processing',
+    'report_processing',
+];
 
 const { start: startPolling, stop: stopPolling } = usePoll(
-    1500,
+    1200,
     {
         only: ['trainingSession'],
+        preserveErrors: true,
     },
     {
         autoStart: false,
@@ -101,430 +142,631 @@ const { start: startPolling, stop: stopPolling } = usePoll(
 watch(
     () => props.trainingSession.status,
     (status) => {
-        if (status === 'processing') {
+        if (processingStatuses.includes(status)) {
             startPolling();
-
-            return;
+        } else {
+            stopPolling();
         }
-
-        stopPolling();
     },
     { immediate: true },
 );
 
-const deleteToken = computed(() => {
-    const flash = page.props.flash as { deleteToken?: string | null };
+watch(
+    () => [props.trainingSession.rounds.length, props.trainingSession.status],
+    async () => {
+        await nextTick();
+        conversation.value?.scrollTo({
+            top: conversation.value.scrollHeight,
+            behavior: 'smooth',
+        });
+    },
+);
 
-    return flash.deleteToken;
-});
+const progressLabel = computed(
+    () =>
+        `${props.trainingSession.completed_rounds}/${props.trainingSession.max_rounds} 轮`,
+);
 
 const dimensionLabels: Record<string, string> = {
-    fact_description: '事实描述',
-    emotion_expression: '情绪表达',
+    fact_description: '事实',
+    emotion_expression: '影响/感受',
     specific_request: '具体请求',
-    tone_stability: '语气稳定',
-    boundary_expression: '边界表达',
+    tone_stability: '语气',
+    boundary_expression: '边界',
 };
 
-const reportText = computed(() => {
-    const report = props.trainingSession.report;
-
-    if (!report) {
-        return '';
-    }
-
-    return [
-        report.title,
-        `训练主题：${report.topic}`,
-        `具体情境：${report.scenario}`,
-        `心理卡点：${report.concern}`,
-        `沟通目标：${report.goal}`,
-        '',
-        `初始表达：${report.original_response}`,
-        `反馈：${report.feedback_summary.improvement}`,
-        `改写表达：${report.rewritten_response}`,
-        '',
-        `本次提升：${report.improvements.join('；')}`,
-        `建议继续训练：${report.next_suggestion}`,
-    ].join('\n');
-});
-
-function submitRewrite() {
-    form.submit(update(props.trainingSession.id));
+function selectConcern(value: string) {
+    concernForm.concern = value;
+    concernForm.submit(concern(props.trainingSession.id), {
+        preserveScroll: true,
+    });
 }
 
-async function copyReport() {
-    await navigator.clipboard.writeText(reportText.value);
-    copied.value = true;
+function selectGoal(value: string) {
+    goalForm.goal = value;
+    goalForm.submit(goal(props.trainingSession.id), {
+        preserveScroll: true,
+    });
+}
+
+function submitMessage() {
+    messageForm.submit(storeRound(props.trainingSession.id), {
+        preserveScroll: true,
+        onSuccess: () => messageForm.reset(),
+    });
+}
+
+function stopTraining() {
+    if (
+        !window.confirm(
+            '结束后将不能继续对话，并会立即生成本次训练报告。确定结束吗？',
+        )
+    ) {
+        return;
+    }
+
+    stopForm.submit(stop(props.trainingSession.id), {
+        preserveScroll: true,
+    });
+}
+
+function retryProcessing() {
+    retryForm.submit(retry(props.trainingSession.id), {
+        preserveScroll: true,
+    });
 }
 </script>
 
 <template>
-    <Head title="训练反馈" />
+    <Head title="多轮沟通训练" />
 
     <main
-        class="min-h-screen bg-[#f8f7f4] px-4 py-8 text-[#1b1b18] sm:px-6 lg:px-8 dark:bg-[#0a0a0a] dark:text-[#EDEDEC]"
+        class="flex min-h-screen flex-col bg-[#f6f7f9] text-[#17191c] dark:bg-[#090b0e] dark:text-[#f4f4f5]"
     >
-        <div class="mx-auto grid max-w-5xl gap-6">
-            <header
-                class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+        <header
+            class="sticky top-0 z-20 border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-6"
+        >
+            <div
+                class="mx-auto flex max-w-5xl items-center justify-between gap-4"
             >
-                <div class="flex flex-col gap-2">
-                    <Badge class="w-fit"
-                        >训练会话 {{ trainingSession.id }}</Badge
-                    >
-                    <h1 class="text-3xl font-semibold tracking-tight">
-                        {{ trainingSession.topic.title }}
-                    </h1>
-                    <p class="text-muted-foreground">
-                        {{ trainingSession.scenario.title }} ·
-                        {{ trainingSession.goal_label }}
-                    </p>
+                <div class="flex min-w-0 items-center gap-3">
+                    <Button variant="ghost" size="icon" as-child>
+                        <Link :href="index()">
+                            <ArrowLeft class="size-4" />
+                        </Link>
+                    </Button>
+                    <div class="min-w-0">
+                        <p class="truncate font-semibold">
+                            {{ trainingSession.scenario.title }}
+                        </p>
+                        <p class="truncate text-xs text-muted-foreground">
+                            {{ trainingSession.goal_label ?? '准备训练目标' }}
+                        </p>
+                    </div>
                 </div>
-                <Button variant="outline" as-child>
-                    <Link :href="index()">重新开始</Link>
-                </Button>
-            </header>
-
-            <Card v-if="deleteToken">
-                <CardHeader>
-                    <CardTitle>本次匿名删除码</CardTitle>
-                    <CardDescription>
-                        仅本次页面展示。后续增加删除入口时，会用它验证删除权限。
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <code
-                        class="rounded-md bg-muted px-3 py-2 text-sm break-all"
+                <div class="flex items-center gap-2">
+                    <Badge variant="outline">{{ progressLabel }}</Badge>
+                    <Button
+                        v-if="trainingSession.status === 'training'"
+                        variant="outline"
+                        size="sm"
+                        :disabled="stopForm.processing"
+                        @click="stopTraining"
                     >
-                        {{ deleteToken }}
-                    </code>
-                </CardContent>
-            </Card>
+                        <Flag class="size-4" />
+                        结束训练
+                    </Button>
+                </div>
+            </div>
+        </header>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>训练情境</CardTitle>
-                    <CardDescription>{{
-                        trainingSession.scenario.description
-                    }}</CardDescription>
-                </CardHeader>
-                <CardContent class="grid gap-4">
-                    <p class="rounded-lg bg-muted p-4 text-sm leading-6">
+        <div
+            ref="conversation"
+            class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 overflow-y-auto px-4 py-6 sm:px-6"
+        >
+            <div class="flex items-start gap-3">
+                <div
+                    class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                >
+                    <Bot class="size-4" />
+                </div>
+                <div
+                    class="max-w-3xl rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm leading-6 shadow-xs"
+                >
+                    <p class="font-medium">我们先确认训练情境</p>
+                    <p class="mt-1 text-muted-foreground">
                         {{ trainingSession.scenario.situation_prompt }}
                     </p>
-                    <div class="grid gap-3 text-sm sm:grid-cols-2">
-                        <div class="rounded-lg border p-3">
-                            <span class="text-muted-foreground">心理卡点</span>
-                            <p class="font-medium">
-                                {{ trainingSession.concern_label }}
-                            </p>
+                </div>
+            </div>
+
+            <div class="flex justify-end">
+                <div
+                    class="max-w-2xl rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-sm text-primary-foreground"
+                >
+                    我选择“{{ trainingSession.scenario.title }}”
+                </div>
+            </div>
+
+            <section
+                v-if="trainingSession.status === 'selecting_concern'"
+                class="grid gap-4"
+            >
+                <div class="flex items-start gap-3">
+                    <div
+                        class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                    >
+                        <Bot class="size-4" />
+                    </div>
+                    <div
+                        class="max-w-2xl rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm leading-6 shadow-xs"
+                    >
+                        在这个情境里，最影响你开口沟通的心理卡点是什么？
+                    </div>
+                </div>
+                <div class="grid gap-2 pl-0 sm:grid-cols-2 sm:pl-12">
+                    <button
+                        v-for="(label, value) in concerns"
+                        :key="value"
+                        type="button"
+                        class="rounded-xl border bg-background px-4 py-3 text-left text-sm transition hover:border-primary/50 hover:bg-primary/5"
+                        :disabled="concernForm.processing"
+                        @click="selectConcern(value)"
+                    >
+                        {{ label }}
+                    </button>
+                </div>
+                <InputError :message="concernForm.errors.concern" />
+            </section>
+
+            <template v-if="trainingSession.concern_label">
+                <div class="flex justify-end">
+                    <div
+                        class="max-w-2xl rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-sm text-primary-foreground"
+                    >
+                        我的卡点是：{{ trainingSession.concern_label }}
+                    </div>
+                </div>
+            </template>
+
+            <div
+                v-if="trainingSession.status === 'generating_goals'"
+                class="flex items-start gap-3"
+            >
+                <div
+                    class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                >
+                    <Bot class="size-4" />
+                </div>
+                <div
+                    class="flex items-center gap-3 rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm shadow-xs"
+                >
+                    <LoaderCircle class="size-4 animate-spin text-primary" />
+                    正在根据情境和心理卡点设计沟通目标…
+                </div>
+            </div>
+
+            <section
+                v-if="trainingSession.status === 'selecting_goal'"
+                class="grid gap-4"
+            >
+                <div class="flex items-start gap-3">
+                    <div
+                        class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                    >
+                        <Sparkles class="size-4" />
+                    </div>
+                    <div
+                        class="max-w-2xl rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm leading-6 shadow-xs"
+                    >
+                        我为这次练习准备了几个目标。请选择你现在最想做到的一项。
+                    </div>
+                </div>
+                <div class="grid gap-3 sm:pl-12">
+                    <button
+                        v-for="option in trainingSession.goal_options"
+                        :key="option.value"
+                        type="button"
+                        class="rounded-2xl border bg-background p-4 text-left transition hover:border-primary/50 hover:bg-primary/5"
+                        :disabled="goalForm.processing"
+                        @click="selectGoal(option.value)"
+                    >
+                        <span class="font-medium">{{ option.label }}</span>
+                        <span
+                            class="mt-1 block text-sm leading-6 text-muted-foreground"
+                        >
+                            {{ option.description }}
+                        </span>
+                    </button>
+                </div>
+                <InputError :message="goalForm.errors.goal" />
+            </section>
+
+            <template v-if="trainingSession.goal_label">
+                <div class="flex justify-end">
+                    <div
+                        class="max-w-2xl rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-sm text-primary-foreground"
+                    >
+                        本次目标：{{ trainingSession.goal_label }}
+                    </div>
+                </div>
+
+                <div class="flex items-start gap-3">
+                    <div
+                        class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                    >
+                        <Bot class="size-4" />
+                    </div>
+                    <div
+                        class="max-w-3xl rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm leading-6 shadow-xs"
+                    >
+                        <p>
+                            情境是“{{
+                                trainingSession.scenario.title
+                            }}”，你的卡点是“{{
+                                trainingSession.concern_label
+                            }}”，训练目标是“{{ trainingSession.goal_label }}”。
+                        </p>
+                        <p class="mt-2 text-muted-foreground">
+                            {{ trainingSession.opening_message }}
+                        </p>
+                    </div>
+                </div>
+            </template>
+
+            <article
+                v-for="round in trainingSession.rounds"
+                :key="round.id"
+                class="grid gap-4"
+            >
+                <div class="flex items-start justify-end gap-3">
+                    <div
+                        class="max-w-2xl rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-sm leading-6 text-primary-foreground"
+                    >
+                        {{ round.user_message }}
+                    </div>
+                    <div
+                        class="grid size-9 shrink-0 place-items-center rounded-full bg-muted"
+                    >
+                        <UserRound class="size-4" />
+                    </div>
+                </div>
+
+                <template v-if="round.status === 'completed'">
+                    <div class="flex items-start gap-3">
+                        <div
+                            class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-700 text-white dark:bg-slate-300 dark:text-slate-900"
+                        >
+                            <UserRound class="size-4" />
                         </div>
-                        <div class="rounded-lg border p-3">
-                            <span class="text-muted-foreground">沟通目标</span>
-                            <p class="font-medium">
-                                {{ trainingSession.goal_label }}
+                        <div
+                            class="max-w-2xl rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm leading-6 shadow-xs"
+                        >
+                            <p
+                                class="mb-1 text-xs font-medium text-muted-foreground"
+                            >
+                                室友回应
                             </p>
+                            {{ round.roleplay_response }}
                         </div>
                     </div>
-                </CardContent>
-            </Card>
+
+                    <Card
+                        v-if="round.coach_feedback"
+                        class="ml-0 border-primary/20 sm:ml-12"
+                    >
+                        <CardHeader class="pb-3">
+                            <div
+                                class="flex items-center justify-between gap-3"
+                            >
+                                <div>
+                                    <CardTitle class="text-base">
+                                        第 {{ round.round_number }} 轮教练反馈
+                                    </CardTitle>
+                                    <CardDescription>
+                                        根据本轮表达给出的即时反馈
+                                    </CardDescription>
+                                </div>
+                                <div
+                                    class="grid size-12 place-items-center rounded-full bg-primary/10 text-lg font-semibold text-primary"
+                                >
+                                    {{ round.coach_feedback.score }}
+                                </div>
+                            </div>
+                        </CardHeader>
+                        <CardContent class="grid gap-4">
+                            <div class="grid gap-3 md:grid-cols-2">
+                                <div class="rounded-xl bg-emerald-500/8 p-3">
+                                    <p
+                                        class="text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                                    >
+                                        做得好
+                                    </p>
+                                    <p class="mt-1 text-sm leading-6">
+                                        {{ round.coach_feedback.strength }}
+                                    </p>
+                                </div>
+                                <div class="rounded-xl bg-amber-500/8 p-3">
+                                    <p
+                                        class="text-xs font-medium text-amber-700 dark:text-amber-300"
+                                    >
+                                        优先改进
+                                    </p>
+                                    <p class="mt-1 text-sm leading-6">
+                                        {{ round.coach_feedback.improvement }}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                                <div
+                                    v-for="(score, key) in round.coach_feedback
+                                        .dimensions"
+                                    :key="key"
+                                    class="rounded-lg border p-2 text-center"
+                                >
+                                    <p
+                                        class="truncate text-[11px] text-muted-foreground"
+                                    >
+                                        {{ dimensionLabels[key] ?? key }}
+                                    </p>
+                                    <p class="mt-1 font-semibold">
+                                        {{ score }}/3
+                                    </p>
+                                </div>
+                            </div>
+                            <p
+                                class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm leading-6"
+                            >
+                                下一步：{{ round.coach_feedback.next_hint }}
+                            </p>
+                        </CardContent>
+                    </Card>
+                </template>
+
+                <div
+                    v-else-if="round.status === 'failed'"
+                    class="ml-0 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm sm:ml-12"
+                >
+                    {{ round.error ?? '本轮生成失败，请重新发送。' }}
+                </div>
+            </article>
+
+            <div
+                v-if="trainingSession.status === 'round_processing'"
+                class="flex items-start gap-3"
+            >
+                <div
+                    class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-700 text-white dark:bg-slate-300 dark:text-slate-900"
+                >
+                    <UserRound class="size-4" />
+                </div>
+                <div
+                    class="flex items-center gap-3 rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm shadow-xs"
+                >
+                    <LoaderCircle class="size-4 animate-spin" />
+                    室友正在回应，教练正在评估本轮表达…
+                </div>
+            </div>
 
             <Card
                 v-if="trainingSession.status === 'safety_hold'"
-                class="border-destructive/50"
+                class="border-destructive/40"
             >
                 <CardHeader>
-                    <CardTitle>当前内容超出训练范围</CardTitle>
+                    <CardTitle class="flex items-center gap-2">
+                        <CircleAlert class="size-5 text-destructive" />
+                        当前内容超出角色训练范围
+                    </CardTitle>
                     <CardDescription>
-                        本工具不处理危机干预，也不提供心理诊断。
+                        已停止角色扮演。请优先联系可信任的人、辅导员、心理中心或当地紧急服务。
                     </CardDescription>
                 </CardHeader>
-                <CardContent class="grid gap-4 text-sm leading-6">
-                    <p>
-                        如果你或身边的人正处于危险中，请立即联系身边可信任的人、辅导员、心理中心或当地紧急服务。
-                    </p>
-                    <p class="rounded-lg bg-muted p-4">
-                        你的原始输入：{{ trainingSession.original_response }}
-                    </p>
-                </CardContent>
             </Card>
 
+            <div
+                v-if="trainingSession.status === 'report_processing'"
+                class="flex items-start gap-3"
+            >
+                <div
+                    class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                >
+                    <Sparkles class="size-4" />
+                </div>
+                <div
+                    class="flex items-center gap-3 rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm shadow-xs"
+                >
+                    <LoaderCircle class="size-4 animate-spin text-primary" />
+                    训练已结束，正在整理完整报告…
+                </div>
+            </div>
+
             <Card
-                v-else-if="trainingSession.status === 'processing'"
-                class="overflow-hidden"
+                v-if="trainingSession.status === 'failed'"
+                class="border-destructive/40"
             >
                 <CardHeader>
-                    <div class="flex items-start gap-3">
-                        <div
-                            class="grid size-10 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"
-                        >
-                            <BrainCircuit class="size-5" />
-                        </div>
-                        <div>
-                            <CardTitle>AI 正在分析你的表达</CardTitle>
-                            <CardDescription class="mt-1">
-                                正在结合情境、心理卡点和沟通目标生成反馈，通常需要几秒钟。本页面会自动更新。
-                            </CardDescription>
-                        </div>
-                    </div>
+                    <CardTitle>处理失败</CardTitle>
+                    <CardDescription>
+                        {{
+                            trainingSession.feedback_error ??
+                            '处理训练会话时发生错误，请重新开始。'
+                        }}
+                    </CardDescription>
                 </CardHeader>
-                <CardContent class="grid gap-5">
-                    <div
-                        class="flex items-center gap-3 rounded-md border bg-muted/30 p-4 text-sm"
+                <CardContent class="flex flex-wrap gap-2">
+                    <Button
+                        v-if="trainingSession.can_retry"
+                        :disabled="retryForm.processing"
+                        @click="retryProcessing"
                     >
-                        <LoaderCircle
-                            class="size-5 animate-spin text-primary"
-                        />
-                        <span>正在评估事实、感受、请求、语气和边界表达…</span>
-                    </div>
-                    <div class="grid gap-4 md:grid-cols-2">
-                        <div class="space-y-3 rounded-md border p-4">
-                            <Skeleton class="h-4 w-28" />
-                            <Skeleton class="h-3 w-full" />
-                            <Skeleton class="h-3 w-5/6" />
-                        </div>
-                        <div class="space-y-3 rounded-md border p-4">
-                            <Skeleton class="h-4 w-32" />
-                            <Skeleton class="h-3 w-full" />
-                            <Skeleton class="h-3 w-3/4" />
-                        </div>
-                    </div>
-                    <p class="text-xs text-muted-foreground">
-                        你可以暂时切换到其他页面；返回本会话后仍会继续显示生成结果。
-                    </p>
-                </CardContent>
-            </Card>
-
-            <Card
-                v-else-if="trainingSession.status === 'feedback_failed'"
-                class="border-destructive/50"
-            >
-                <CardHeader>
-                    <div class="flex items-start gap-3">
-                        <CircleAlert class="mt-0.5 size-5 text-destructive" />
-                        <div>
-                            <CardTitle>本次反馈生成失败</CardTitle>
-                            <CardDescription class="mt-1">
-                                {{
-                                    trainingSession.feedback_error ??
-                                    'AI 服务暂时不可用，请稍后重新开始训练。'
-                                }}
-                            </CardDescription>
-                        </div>
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    <Button as-child>
+                        {{
+                            retryForm.processing
+                                ? '正在重试...'
+                                : '重试当前步骤'
+                        }}
+                    </Button>
+                    <Button variant="outline" as-child>
                         <Link :href="index()">重新开始训练</Link>
                     </Button>
                 </CardContent>
             </Card>
 
-            <template v-else>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>AI 沟通训练反馈</CardTitle>
-                        <CardDescription>
-                            由 {{ trainingSession.feedback_provider }} /
-                            {{ trainingSession.feedback_model }}
-                            生成，提示词版本
-                            {{ trainingSession.prompt_version }}。
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent class="grid gap-5">
-                        <p
-                            v-if="trainingSession.feedback?.source_notice"
-                            class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+            <div
+                v-if="
+                    trainingSession.status === 'training' &&
+                    trainingSession.feedback_error
+                "
+                class="ml-0 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 sm:ml-12 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+            >
+                {{ trainingSession.feedback_error }}
+            </div>
+
+            <Card
+                v-if="
+                    trainingSession.status === 'completed' &&
+                    trainingSession.report
+                "
+                class="border-primary/20"
+            >
+                <CardHeader>
+                    <div class="flex items-start gap-3">
+                        <div
+                            class="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"
                         >
-                            {{ trainingSession.feedback.source_notice }}
-                        </p>
-
-                        <div class="rounded-lg bg-muted p-4 text-sm leading-6">
-                            <p class="font-medium">你的原始表达</p>
-                            <p class="mt-2">
-                                {{ trainingSession.original_response }}
-                            </p>
-                        </div>
-
-                        <div v-if="trainingSession.feedback" class="grid gap-4">
-                            <div class="grid gap-4 md:grid-cols-2">
-                                <div class="rounded-lg border p-4">
-                                    <p class="text-sm font-medium">
-                                        表达中的优点
-                                    </p>
-                                    <p
-                                        class="mt-2 text-sm text-muted-foreground"
-                                    >
-                                        {{ trainingSession.feedback.strength }}
-                                    </p>
-                                </div>
-                                <div class="rounded-lg border p-4">
-                                    <p class="text-sm font-medium">
-                                        可以改进的地方
-                                    </p>
-                                    <p
-                                        class="mt-2 text-sm text-muted-foreground"
-                                    >
-                                        {{
-                                            trainingSession.feedback.improvement
-                                        }}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div
-                                class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
-                            >
-                                <div
-                                    v-for="(score, key) in trainingSession
-                                        .feedback.dimensions"
-                                    :key="key"
-                                    class="rounded-lg border p-3"
-                                >
-                                    <p class="text-xs text-muted-foreground">
-                                        {{ dimensionLabels[key] ?? key }}
-                                    </p>
-                                    <p class="mt-1 text-lg font-semibold">
-                                        {{ score }}/3
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div
-                                class="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"
-                            >
-                                {{ trainingSession.feedback.rewrite_hint }}
-                            </div>
-
-                            <div class="grid gap-4 md:grid-cols-2">
-                                <div class="rounded-lg border p-4">
-                                    <p class="text-sm font-medium">参考表达</p>
-                                    <p
-                                        class="mt-2 text-sm leading-6 text-muted-foreground"
-                                    >
-                                        {{
-                                            trainingSession.feedback
-                                                .suggested_response
-                                        }}
-                                    </p>
-                                </div>
-                                <div class="rounded-lg border p-4">
-                                    <p class="text-sm font-medium">
-                                        对方没有配合时
-                                    </p>
-                                    <p
-                                        class="mt-2 text-sm leading-6 text-muted-foreground"
-                                    >
-                                        {{ trainingSession.feedback.next_step }}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card v-if="trainingSession.status !== 'completed'">
-                    <CardHeader>
-                        <CardTitle>尝试改写</CardTitle>
-                        <CardDescription>
-                            用“事实 + 感受 + 具体请求”的方式重新说一遍。
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <form
-                            class="grid gap-4"
-                            @submit.prevent="submitRewrite"
-                        >
-                            <textarea
-                                v-model="form.rewritten_response"
-                                class="min-h-32 rounded-lg border bg-background p-3 text-sm shadow-xs transition outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                                maxlength="500"
-                                placeholder="这几天晚上十二点以后，我听到键盘声和说话声，会很难睡着。我们能不能十二点以后尽量小声一点？"
-                            />
-                            <div
-                                class="flex items-center justify-between text-xs text-muted-foreground"
-                            >
-                                <InputError
-                                    :message="form.errors.rewritten_response"
-                                />
-                                <span
-                                    >{{
-                                        form.rewritten_response.length
-                                    }}/500</span
-                                >
-                            </div>
-                            <Button
-                                class="w-fit"
-                                type="submit"
-                                :disabled="form.processing"
-                            >
-                                {{
-                                    form.processing
-                                        ? '生成报告中...'
-                                        : '生成训练报告'
-                                }}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-
-                <Card v-if="trainingSession.report">
-                    <CardHeader>
-                        <CardTitle>{{
-                            trainingSession.report.title
-                        }}</CardTitle>
-                        <CardDescription>
-                            报告整理了本次 AI
-                            反馈和你的改写，便于复盘与继续练习。
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent class="grid gap-4 text-sm leading-6">
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div class="rounded-lg border p-3">
-                                <span class="text-muted-foreground"
-                                    >初始表达</span
-                                >
-                                <p class="mt-1">
-                                    {{
-                                        trainingSession.report.original_response
-                                    }}
-                                </p>
-                            </div>
-                            <div class="rounded-lg border p-3">
-                                <span class="text-muted-foreground"
-                                    >改写表达</span
-                                >
-                                <p class="mt-1">
-                                    {{
-                                        trainingSession.report
-                                            .rewritten_response
-                                    }}
-                                </p>
-                            </div>
+                            <CheckCircle2 class="size-5" />
                         </div>
                         <div>
-                            <p class="font-medium">本次提升</p>
-                            <ul class="mt-2 grid gap-2 sm:grid-cols-2">
+                            <CardTitle>本次训练报告</CardTitle>
+                            <CardDescription class="mt-1">
+                                完成 {{ trainingSession.completed_rounds }} 轮 ·
+                                {{
+                                    trainingSession.end_reason === 'round_limit'
+                                        ? '达到轮次上限'
+                                        : '主动结束'
+                                }}
+                            </CardDescription>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent class="grid gap-5">
+                    <p class="text-sm leading-7">
+                        {{ trainingSession.report.summary }}
+                    </p>
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <div class="rounded-xl border p-4">
+                            <p class="font-medium">表现优势</p>
+                            <ul
+                                class="mt-2 grid gap-2 text-sm text-muted-foreground"
+                            >
+                                <li
+                                    v-for="item in trainingSession.report
+                                        .strengths"
+                                    :key="item"
+                                >
+                                    · {{ item }}
+                                </li>
+                            </ul>
+                        </div>
+                        <div class="rounded-xl border p-4">
+                            <p class="font-medium">继续练习</p>
+                            <ul
+                                class="mt-2 grid gap-2 text-sm text-muted-foreground"
+                            >
                                 <li
                                     v-for="item in trainingSession.report
                                         .improvements"
                                     :key="item"
-                                    class="rounded-lg bg-muted px-3 py-2"
                                 >
-                                    {{ item }}
+                                    · {{ item }}
                                 </li>
                             </ul>
                         </div>
-                        <p class="rounded-lg border p-4">
-                            {{ trainingSession.report.next_suggestion }}
-                        </p>
-                        <Button class="w-fit" type="button" @click="copyReport">
-                            {{ copied ? '已复制' : '复制报告' }}
-                        </Button>
-                    </CardContent>
-                </Card>
-            </template>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div class="rounded-xl bg-muted p-4 text-center">
+                            <p class="text-xs text-muted-foreground">首轮</p>
+                            <p class="mt-1 text-2xl font-semibold">
+                                {{
+                                    trainingSession.report.score_progress.first
+                                }}
+                            </p>
+                        </div>
+                        <div class="rounded-xl bg-muted p-4 text-center">
+                            <p class="text-xs text-muted-foreground">末轮</p>
+                            <p class="mt-1 text-2xl font-semibold">
+                                {{ trainingSession.report.score_progress.last }}
+                            </p>
+                        </div>
+                        <div class="rounded-xl bg-muted p-4 text-center">
+                            <p class="text-xs text-muted-foreground">平均</p>
+                            <p class="mt-1 text-2xl font-semibold">
+                                {{
+                                    trainingSession.report.score_progress
+                                        .average
+                                }}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <div class="rounded-xl border p-4">
+                            <p class="font-medium">关键复盘</p>
+                            <p
+                                class="mt-2 text-sm leading-6 text-muted-foreground"
+                            >
+                                {{ trainingSession.report.key_moment }}
+                            </p>
+                        </div>
+                        <div
+                            class="rounded-xl border border-primary/20 bg-primary/5 p-4"
+                        >
+                            <p class="font-medium">下次建议</p>
+                            <p class="mt-2 text-sm leading-6">
+                                {{ trainingSession.report.practice_suggestion }}
+                            </p>
+                        </div>
+                    </div>
+                    <Button class="w-fit" as-child>
+                        <Link :href="index()">开始新的训练</Link>
+                    </Button>
+                </CardContent>
+            </Card>
         </div>
+
+        <footer
+            v-if="trainingSession.status === 'training'"
+            class="sticky bottom-0 border-t bg-background/95 px-4 py-4 backdrop-blur sm:px-6"
+        >
+            <form
+                class="mx-auto flex max-w-5xl items-end gap-3"
+                @submit.prevent="submitMessage"
+            >
+                <div class="min-w-0 flex-1">
+                    <textarea
+                        v-model="messageForm.message"
+                        class="max-h-40 min-h-12 w-full resize-none rounded-2xl border bg-background px-4 py-3 text-sm shadow-xs transition outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                        maxlength="500"
+                        placeholder="输入你想对室友说的话…"
+                        @keydown.enter.exact.prevent="submitMessage"
+                    />
+                    <div class="mt-1 flex justify-between gap-3 px-1">
+                        <InputError :message="messageForm.errors.message" />
+                        <span class="text-xs text-muted-foreground">
+                            {{ messageForm.message.length }}/500
+                        </span>
+                    </div>
+                </div>
+                <Button
+                    size="icon"
+                    class="mb-5 size-12 rounded-full"
+                    type="submit"
+                    :disabled="
+                        messageForm.processing ||
+                        messageForm.message.trim().length < 2
+                    "
+                >
+                    <Send class="size-4" />
+                </Button>
+            </form>
+        </footer>
     </main>
 </template>

@@ -28,13 +28,7 @@ class IndexTrainingSessionRequest extends FormRequest
             'status' => [
                 'nullable',
                 'string',
-                Rule::in([
-                    TrainingSession::STATUS_PROCESSING,
-                    TrainingSession::STATUS_FEEDBACK_READY,
-                    TrainingSession::STATUS_FEEDBACK_FAILED,
-                    TrainingSession::STATUS_SAFETY_HOLD,
-                    TrainingSession::STATUS_COMPLETED,
-                ]),
+                Rule::in(TrainingSession::STATUSES),
             ],
             'scenario_id' => ['nullable', 'ulid', Rule::exists('training_scenarios', 'id')],
             'search' => ['nullable', 'string', 'max:40'],
