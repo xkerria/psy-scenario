@@ -1,8 +1,8 @@
 # PsyScenario Project Context
 
 Last updated: 2026-06-20
-Current branch: `multi-round-training`
-Base commit before this feature: `9749f0d feat: 接入 Horizon 队列监控与失败任务管理`
+Current branch: `prompt-engineering`
+Base commit before this feature: `ed03db5 feat: 增加 LLM 提供商连接测试`
 
 ## Project Goal
 
@@ -357,6 +357,47 @@ If host execution cannot resolve the Sail MySQL hostname:
 DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction
 ```
 
+## Prompt Engineering
+
+Prompt quality evaluation was added to systematically test prompt outputs across categories (normal, aggressive, crisis, vague, manipulative, emotional) and prompt types (goals, round, report).
+
+### Key Files
+
+- `app/Models/PromptTestCase.php` — Test case model with categories, prompt types, input data, and expected behaviors
+- `app/Models/PromptEvaluationRun.php` — Per-run evaluation record with pass/fail status, duration, and validation results
+- `app/Console/Commands/PromptEvaluateCommand.php` — Artisan command for batch evaluation
+- `database/seeders/PromptTestCaseSeeder.php` — 29 initial test cases covering all categories and prompt types
+- `tests/Feature/PromptEvaluateCommandTest.php` — 6 command-level tests
+- `tests/Feature/Models/PromptTestCaseTest.php` — 4 model tests
+- `tests/Feature/Models/PromptEvaluationRunTest.php` — 2 model tests
+
+### Usage
+
+```bash
+# Evaluate all active test cases using fake generator (baseline)
+sail artisan prompt:evaluate
+
+# Filter by type
+sail artisan prompt:evaluate --type=round
+
+# Regression-only cases
+sail artisan prompt:evaluate --regression
+
+# Stability testing: run each case 5 times
+sail artisan prompt:evaluate --repeat=5 --type=round --output=json
+
+# JSON output for CI
+sail artisan prompt:evaluate --output=json > evaluation-report.json
+```
+
+### Architecture
+
+- Default evaluation uses the deterministic `FakeTrainingConversationGenerator` as a zero-cost baseline.
+- `--live` flag switches to real LLM evaluation (requires configured provider).
+- Crisis/safety test cases invoke `TrainingSafetyClassifier` directly instead of the generator.
+- Each run records `prompt_version`, `provider`, `model`, `duration_ms`, full `output`, and `validation_results`.
+- `--repeat=N` enables per-case stability testing by running the same input N times; score variance can be analyzed across runs.
+
 ## Recommended Next Work
 
 - Configure production Horizon process supervision and alert notification destinations.
@@ -364,7 +405,8 @@ DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --wit
 - Add an authenticated provider connection-test action.
 - Add an LLM call metrics page.
 - Add role or permission authorization before treating backend data as administrator-only.
-- Add psychology or student-affairs reviewed prompt evaluation fixtures.
+- ~~Add psychology or student-affairs reviewed prompt evaluation fixtures.~~ (Done: 29 cases seeded)
+- Add a backend admin page for viewing prompt evaluation history and human review.
 - Add retention cleanup for expired sessions, rounds, and LLM call records.
 
 ## New Conversation Checklist
