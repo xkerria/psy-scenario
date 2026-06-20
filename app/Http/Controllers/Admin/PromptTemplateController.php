@@ -112,6 +112,8 @@ class PromptTemplateController extends Controller
             PromptTemplate::TYPE_GOALS => '目标生成',
             PromptTemplate::TYPE_ROUND => '对话轮次',
             PromptTemplate::TYPE_REPORT => '报告生成',
+            PromptTemplate::TYPE_SAFETY => '安全分类',
+            PromptTemplate::TYPE_SAFETY_SEED => '安全关键词生成',
         ];
     }
 }

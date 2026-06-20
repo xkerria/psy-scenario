@@ -563,6 +563,24 @@ function retryProcessing() {
                 </CardHeader>
             </Card>
 
+            <Card
+                v-if="
+                    trainingSession.safety_level === 'flagged' &&
+                    trainingSession.status === 'training'
+                "
+                class="border-amber-500/40 bg-amber-50/50"
+            >
+                <CardHeader class="pb-3">
+                    <CardTitle class="flex items-center gap-2 text-amber-700">
+                        <CircleAlert class="size-5 text-amber-500" />
+                        表达包含较强情绪
+                    </CardTitle>
+                    <CardDescription class="text-amber-600">
+                        试试用"事实 + 感受 + 具体请求"的方式重新组织语言，沟通效果会更好。你仍然可以继续当前对话。
+                    </CardDescription>
+                </CardHeader>
+            </Card>
+
             <div
                 v-if="trainingSession.status === 'report_processing'"
                 class="flex items-start gap-3"

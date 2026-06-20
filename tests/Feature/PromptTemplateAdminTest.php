@@ -48,7 +48,7 @@ test('verified users can view the prompt templates index', function () {
         ->assertInertia(fn ($page) => $page
             ->component('admin/prompt-templates/Index')
             ->has('templates', 2)
-            ->has('typeOptions', 3)
+            ->has('typeOptions', 5)
         );
 });
 
@@ -62,7 +62,7 @@ test('verified users can view the prompt template edit page', function () {
             ->component('admin/prompt-templates/Edit')
             ->where('template.version', 'dorm-goals-v1')
             ->where('template.is_active', true)
-            ->has('typeOptions', 3)
+            ->has('typeOptions', 5)
         );
 });
 

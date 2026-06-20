@@ -38,6 +38,10 @@ class PromptTemplate extends Model
 
     public const TYPE_REPORT = 'report';
 
+    public const TYPE_SAFETY = 'safety';
+
+    public const TYPE_SAFETY_SEED = 'safety_seed';
+
     /**
      * @var list<string>
      */
@@ -45,6 +49,8 @@ class PromptTemplate extends Model
         self::TYPE_GOALS,
         self::TYPE_ROUND,
         self::TYPE_REPORT,
+        self::TYPE_SAFETY,
+        self::TYPE_SAFETY_SEED,
     ];
 
     /**
@@ -96,6 +102,8 @@ class PromptTemplate extends Model
             self::TYPE_GOALS => 'dorm-goals-v1',
             self::TYPE_ROUND => 'dorm-roleplay-v1',
             self::TYPE_REPORT => 'dorm-report-v1',
+            self::TYPE_SAFETY => 'safety-v1',
+            self::TYPE_SAFETY_SEED => 'safety-seed-v1',
             default => throw new InvalidArgumentException("Unknown prompt template type: {$type}"),
         };
     }
@@ -131,6 +139,8 @@ class PromptTemplate extends Model
             self::TYPE_GOALS => 'dorm-goals',
             self::TYPE_ROUND => 'dorm-roleplay',
             self::TYPE_REPORT => 'dorm-report',
+            self::TYPE_SAFETY => 'safety',
+            self::TYPE_SAFETY_SEED => 'safety-seed',
             default => throw new InvalidArgumentException("Unknown prompt template type: {$type}"),
         };
 

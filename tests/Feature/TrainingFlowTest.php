@@ -1,9 +1,12 @@
 <?php
 
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
+use App\Models\SafetyKeyword;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Models\TrainingSetting;
+use App\Services\Training\LlmSafetyClassifier;
+use App\Services\Training\TrainingSafetyClassifier;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -131,6 +134,39 @@ test('urgent content stops roleplay without counting a round', function () {
         ->and($trainingSession->completed_rounds)->toBe(0)
         ->and($trainingSession->end_reason)->toBe(TrainingSession::END_REASON_SAFETY_HOLD)
         ->and(TrainingRound::query()->count())->toBe(0);
+});
+
+test('flagged content continues training with safety level marked', function () {
+    // Insert a DB keyword so fallback matching works (LLM is unavailable in tests)
+    SafetyKeyword::query()->create([
+        'pattern' => '打他一顿',
+        'level' => SafetyKeyword::LEVEL_FLAGGED,
+        'category' => SafetyKeyword::CATEGORY_VIOLENCE,
+        'source' => SafetyKeyword::SOURCE_MANUAL,
+        'is_active' => true,
+    ]);
+
+    // Mock LLM classifier to throw, forcing fallback to DB keywords
+    $llmMock = Mockery::mock(LlmSafetyClassifier::class);
+    $llmMock->shouldReceive('classify')
+        ->andThrow(new RuntimeException('LLM unavailable'));
+    $this->instance(LlmSafetyClassifier::class, $llmMock);
+
+    ['trainingSession' => $trainingSession, 'cookie' => $cookie] = startConversationTraining($this);
+    $trainingSession = prepareConversationTraining($this, $trainingSession, $cookie);
+
+    $this->withCookie('training_visitor_id', $cookie)
+        ->post(route('training.sessions.rounds.store', $trainingSession), [
+            'message' => '我真想打他一顿出出气',
+        ])
+        ->assertRedirect();
+
+    $trainingSession->refresh();
+
+    expect($trainingSession->status)->toBe(TrainingSession::STATUS_TRAINING)
+        ->and($trainingSession->safety_level)->toBe(TrainingSafetyClassifier::LEVEL_FLAGGED)
+        ->and($trainingSession->completed_rounds)->toBe(1)
+        ->and(TrainingRound::query()->count())->toBe(1);
 });
 
 test('training catalog starts with scenario choices', function () {

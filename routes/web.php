@@ -6,7 +6,9 @@ use App\Http\Controllers\Admin\DeletePromptTemplateController;
 use App\Http\Controllers\Admin\PromptEvaluationController as AdminPromptEvaluationController;
 use App\Http\Controllers\Admin\PromptTemplateController as AdminPromptTemplateController;
 use App\Http\Controllers\Admin\PromptTemplateEvaluationController;
+use App\Http\Controllers\Admin\RegenerateSafetyKeywordsController;
 use App\Http\Controllers\Admin\RestorePromptTemplateController;
+use App\Http\Controllers\Admin\SafetyKeywordController;
 use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DefaultLlmProviderController;
@@ -78,6 +80,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.prompt-templates.restore');
     Route::delete('admin/prompt-templates/{promptTemplate}', DeletePromptTemplateController::class)
         ->name('admin.prompt-templates.destroy');
+
+    Route::get('admin/safety-keywords', [SafetyKeywordController::class, 'index'])
+        ->name('admin.safety-keywords.index');
+    Route::get('admin/safety-keywords/create', [SafetyKeywordController::class, 'create'])
+        ->name('admin.safety-keywords.create');
+    Route::post('admin/safety-keywords', [SafetyKeywordController::class, 'store'])
+        ->name('admin.safety-keywords.store');
+    Route::get('admin/safety-keywords/{safetyKeyword}/edit', [SafetyKeywordController::class, 'edit'])
+        ->name('admin.safety-keywords.edit');
+    Route::patch('admin/safety-keywords/{safetyKeyword}', [SafetyKeywordController::class, 'update'])
+        ->name('admin.safety-keywords.update');
+    Route::delete('admin/safety-keywords/{safetyKeyword}', [SafetyKeywordController::class, 'destroy'])
+        ->name('admin.safety-keywords.destroy');
+    Route::post('admin/safety-keywords/regenerate', RegenerateSafetyKeywordsController::class)
+        ->middleware('throttle:5,1')
+        ->name('admin.safety-keywords.regenerate');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
     Route::post('llm-providers', [LlmProviderController::class, 'store'])

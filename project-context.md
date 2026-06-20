@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
 最后更新：2026-06-20
-当前分支：`prompt-engineering`
+当前分支：`feature/safety-classifier-v2`
 
 ## 文档职责
 
@@ -113,6 +113,32 @@ sail artisan prompt:evaluate --repeat=5 --type=round --output=json
 sail artisan prompt:evaluate --live --type=round
 ```
 
+### 安全分类器
+
+安全分类器已从简单的 8 关键词匹配升级为三层架构：
+
+1. **LLM 分类（主路径）**：通过 `LlmSafetyClassifier` 调用 LLM 进行语义级别的安全判断，能区分上下文（如"想买紫砂壶" vs "我想紫砂"）。安全分类 Prompt 作为 `safety` 类型纳入 `prompt_templates` 体系统一管理。
+2. **DB 关键词匹配（兜底）**：`safety_keywords` 表存储 AI 生成的关键词词典，带 30 分钟缓存。LLM 不可用时自动降级。
+3. **硬编码常量（最终兜底）**：`TrainingSafetyClassifier::URGENT_PATTERNS` 保留 8 个核心关键词，作为数据库也不可用时的最后防线。
+
+分类结果三态：
+- `normal`：正常训练
+- `flagged`：标记继续（前端温和提示，后台记录，LLM 正常调用）
+- `urgent`：立即 `safety_hold` 终止，不消耗轮次
+
+关键词词典管理：
+- 后台 CRUD 页面（`/admin/safety-keywords`）支持分页、筛选、手动增删改
+- `sail artisan safety:seed-keywords` 命令调用 LLM 批量生成种子关键词
+- 后台"AI 重新生成"按钮通过 `RegenerateSafetyKeywords` Job 异步投递到 `evaluations` 队列
+- 关键词生成 Prompt 作为 `safety_seed` 类型纳入 `prompt_templates` 体系
+- `PromptTemplate` 现有类型：`goals` / `round` / `report` / `safety` / `safety_seed`
+
+命令入口：
+```bash
+sail artisan safety:seed-keywords
+sail artisan safety:seed-keywords --category=suicide --dry-run
+```
+
 ### 后台管理
 
 当前后台包含：
@@ -158,6 +184,20 @@ sail artisan prompt:evaluate --live --type=round
 - `resources/js/pages/admin/prompt-evaluations/Index.vue`
 - `resources/js/pages/admin/prompt-evaluations/Show.vue`
 
+### 安全分类器
+
+- `app/Services/Training/TrainingSafetyClassifier.php`
+- `app/Services/Training/LlmSafetyClassifier.php`
+- `app/Models/SafetyKeyword.php`
+- `app/Jobs/RegenerateSafetyKeywords.php`
+- `app/Console/Commands/SafetySeedKeywordsCommand.php`
+- `app/Http/Controllers/Admin/SafetyKeywordController.php`
+- `app/Http/Controllers/Admin/RegenerateSafetyKeywordsController.php`
+- `app/Http/Requests/Admin/StoreSafetyKeywordRequest.php`
+- `app/Http/Requests/Admin/UpdateSafetyKeywordRequest.php`
+- `resources/js/pages/admin/safety-keywords/Index.vue`
+- `resources/js/pages/admin/safety-keywords/Edit.vue`
+
 ### 队列与设置
 
 - `config/horizon.php`
@@ -178,16 +218,15 @@ sail artisan prompt:evaluate --live --type=round
 - `2026_06_20_083220_create_prompt_evaluation_batches_table.php`
 - `2026_06_20_083220_link_prompt_evaluation_runs_to_templates_and_batches.php`
 - `2026_06_20_085656_add_archived_at_to_prompt_templates_table.php`
+- `2026_06_20_100803_create_safety_keywords_table.php`
 
 迁移已在 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- Pest：104 通过，4 跳过，563 断言
+- Pest：139 通过，4 跳过，704 断言
 - Laravel Pint：通过
-- TypeScript：通过
-- ESLint：通过
-- Sail 前端生产构建：通过
+- Sail 前端生产构建：通过 (6.70s)
 - Wayfinder 路由类型：已重新生成
 - Horizon：代码更新后已终止并由容器重新拉起
 
@@ -195,6 +234,8 @@ sail artisan prompt:evaluate --live --type=round
 
 ## 已知问题与后续工作
 
+- 安全分类器：LLM 主路径默认开启，需在生产环境配置 `LlmSafetyClassifier` 的降级监控。
+- `safety_keywords` 词典当前通过命令和后台手动管理，后续可接入自动学习闭环（LLM 分类时自动建议新词）。
 - 配置生产环境 Horizon 进程监控和告警。
 - 审查并处理当前 Guzzle 安全公告。
 - 添加 LLM 调用指标页面。

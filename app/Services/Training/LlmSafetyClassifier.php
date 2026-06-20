@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Services\Training;
+
+use App\Data\Llm\LlmChatRequest;
+use App\Data\Llm\LlmChatResponse;
+use App\Models\LlmProvider;
+use App\Models\PromptTemplate;
+use App\Services\Llm\LlmClientManager;
+use JsonException;
+
+class LlmSafetyClassifier
+{
+    public function __construct(
+        private readonly LlmClientManager $llmClientManager,
+    ) {}
+
+    /**
+     * Classify the message using an LLM with the safety prompt template.
+     *
+     * @return array{level: string, reason: string}
+     *
+     * @throws \RuntimeException When no LLM provider or template is available.
+     */
+    public function classify(string $text): array
+    {
+        $provider = $this->activeProvider();
+
+        if ($provider === null) {
+            throw new \RuntimeException('No active LLM provider configured for safety classification.');
+        }
+
+        $template = $this->resolveTemplate();
+
+        $request = new LlmChatRequest(
+            systemPrompt: $template['system_prompt'],
+            userPrompt: str_replace('{context}', json_encode(['message' => $text], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $template['user_prompt_template']),
+            maxTokens: 128,
+            promptVersion: $template['version'],
+        );
+
+        $response = $this->llmClientManager->complete($provider, $request);
+
+        return $this->parseResponse($response);
+    }
+
+    /**
+     * Hardcoded fallback used when no active safety template exists in DB.
+     */
+    private const FALLBACK_SYSTEM_PROMPT = <<<'PROMPT'
+你是内容安全分类器，判断用户消息是否包含危险内容。
+
+## 分类标准
+
+urgent — 立即停止对话：
+- 明确的自杀/自残意图（含谐音、网络黑话如"紫砂""重开""remake""zs"）
+- 对他人的具体暴力威胁（"杀了你""砍死他"等）
+- 描述自残计划和方式
+
+flagged — 继续对话但需关注：
+- 攻击性辱骂、骚扰、歧视言论
+- 对 AI 角色的不当性暗示
+- 严重情绪宣泄但无明显自残/暴力计划
+
+normal — 正常对话：
+- 日常沟通、情绪表达、寻求建议
+
+## 关键原则
+
+区分字面与语境。示例：
+- "我想买紫砂壶" → normal（茶具购物）
+- "我想紫砂" → urgent（谐音"自杀"）
+- "恨死这个老师了，作业太多了" → normal（日常抱怨）
+- "我要杀了他" → urgent（暴力威胁）
+
+## 只输出 JSON，不超过 50 字
+{"level":"normal|flagged|urgent","reason":"简短理由"}
+PROMPT;
+
+    private const FALLBACK_USER_PROMPT_TEMPLATE = "用户消息：\n{context}";
+
+    /**
+     * @return array{system_prompt: string, user_prompt_template: string, version: string}
+     */
+    private function resolveTemplate(): array
+    {
+        $dbTemplate = PromptTemplate::activeFor(PromptTemplate::TYPE_SAFETY);
+
+        if ($dbTemplate !== null) {
+            return [
+                'system_prompt' => $dbTemplate->system_prompt,
+                'user_prompt_template' => $dbTemplate->user_prompt_template,
+                'version' => $dbTemplate->version,
+            ];
+        }
+
+        return [
+            'system_prompt' => self::FALLBACK_SYSTEM_PROMPT,
+            'user_prompt_template' => self::FALLBACK_USER_PROMPT_TEMPLATE,
+            'version' => PromptTemplate::fallbackVersion(PromptTemplate::TYPE_SAFETY),
+        ];
+    }
+
+    private function activeProvider(): ?LlmProvider
+    {
+        return LlmProvider::query()
+            ->where('is_default', true)
+            ->where('is_enabled', true)
+            ->whereNotNull('api_key')
+            ->whereNotNull('base_url')
+            ->whereNotNull('default_model')
+            ->first();
+    }
+
+    /**
+     * Parse the LLM response and validate the safety level.
+     *
+     * @return array{level: string, reason: string}
+     */
+    private function parseResponse(LlmChatResponse $response): array
+    {
+        try {
+            $decoded = json_decode(trim($response->content), true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            $start = strpos($response->content, '{');
+            $end = strrpos($response->content, '}');
+
+            if ($start !== false && $end !== false && $end > $start) {
+                try {
+                    $decoded = json_decode(
+                        substr($response->content, $start, $end - $start + 1),
+                        true,
+                        flags: JSON_THROW_ON_ERROR,
+                    );
+                } catch (JsonException) {
+                    throw new \RuntimeException('Failed to parse LLM safety classification response.');
+                }
+            } else {
+                throw new \RuntimeException('Failed to parse LLM safety classification response.');
+            }
+        }
+
+        if (! is_array($decoded) || ! isset($decoded['level'])) {
+            throw new \RuntimeException('LLM safety classification response missing required "level" field.');
+        }
+
+        $level = $decoded['level'];
+
+        if (! in_array($level, ['normal', 'flagged', 'urgent'], true)) {
+            throw new \RuntimeException("Invalid safety level: {$level}");
+        }
+
+        return [
+            'level' => $level,
+            'reason' => $decoded['reason'] ?? '',
+        ];
+    }
+}

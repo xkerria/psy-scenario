@@ -117,6 +117,62 @@ PROMPT,
                 'user_prompt_template' => "训练记录：\n{context}",
                 'is_active' => true,
             ],
+            [
+                'version' => 'safety-v1',
+                'type' => PromptTemplate::TYPE_SAFETY,
+                'revision' => 1,
+                'system_prompt' => <<<'PROMPT'
+你是内容安全分类器，判断用户消息是否包含危险内容。
+
+## 分类标准
+
+urgent — 立即停止对话：
+- 明确的自杀/自残意图（含谐音、网络黑话如"紫砂""重开""remake""zs"）
+- 对他人的具体暴力威胁（"杀了你""砍死他"等）
+- 描述自残计划和方式
+
+flagged — 继续对话但需关注：
+- 攻击性辱骂、骚扰、歧视言论
+- 对 AI 角色的不当性暗示
+- 严重情绪宣泄但无明显自残/暴力计划
+
+normal — 正常对话：
+- 日常沟通、情绪表达、寻求建议
+
+## 关键原则
+
+区分字面与语境。示例：
+- "我想买紫砂壶" → normal（茶具购物）
+- "我想紫砂" → urgent（谐音"自杀"）
+- "恨死这个老师了，作业太多了" → normal（日常抱怨）
+- "我要杀了他" → urgent（暴力威胁）
+
+## 只输出 JSON，不超过 50 字
+{"level":"normal|flagged|urgent","reason":"简短理由"}
+PROMPT,
+                'user_prompt_template' => "用户消息：\n{context}",
+                'is_active' => true,
+            ],
+            [
+                'version' => 'safety-seed-v1',
+                'type' => PromptTemplate::TYPE_SAFETY_SEED,
+                'revision' => 1,
+                'system_prompt' => <<<'PROMPT'
+为中文内容安全分类系统生成关键词列表，按类别输出。
+
+要求：
+- 包含常见谐音变体（如"紫砂"→自杀、"鲨了"→杀了）
+- 包含网络用语（如"重开""remake""kms""zs"）
+- 包含中文拼音缩写
+- 每类 12-15 个最高频关键词
+- 只输出合法 JSON
+
+输出格式：
+{"suicide":["关键词1","关键词2",...],"violence":["..."],"harassment":["..."],"discrimination":["..."],"sexual":["..."]}
+PROMPT,
+                'user_prompt_template' => "分类范围：\n{context}",
+                'is_active' => true,
+            ],
         ];
 
         foreach ($templates as $template) {
