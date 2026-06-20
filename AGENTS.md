@@ -42,6 +42,11 @@
 - Never store or expose LLM API keys, complete prompts, learner responses, or raw model output in LLM diagnostic logs.
 - LLM call diagnostics may contain provider, model, status, latency, token counts, and sanitized error classification only.
 - Keep the deterministic local feedback generator available as the fallback when provider configuration, transport, or structured output validation fails.
+- Never return a saved LLM API key to the frontend. Keep the credential input empty after saving and expose only a masked preview that is safe to display.
+- Provider connection tests must use the last saved API key, Base URL, and model. Do not send unsaved credential or configuration edits as part of a test request.
+- Keep provider connection tests behind the existing `auth` and `verified` middleware boundary, rate limit the endpoint, and reuse the configured provider client rather than implementing a separate transport path.
+- Connection-test responses must always contain a non-empty, user-safe message and sanitized error code. Do not expose upstream response bodies, credentials, or exception messages, and do not create normal `llm_calls` diagnostic records for health checks.
+- Keep the connection-test token budget large enough for reasoning models to return visible final content; the current health check uses 128 output tokens.
 
 ## Backend Authorization
 

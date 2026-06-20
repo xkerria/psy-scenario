@@ -2,7 +2,7 @@
 
 Last updated: 2026-06-20
 Current branch: `multi-round-training`
-Base commit before this feature: `f0204b3 docs: 更新项目交接上下文与开发规则`
+Base commit before this feature: `9749f0d feat: 接入 Horizon 队列监控与失败任务管理`
 
 ## Project Goal
 
@@ -44,6 +44,17 @@ Laravel Horizon was then added as the queue operations layer:
 - Sail now starts a dedicated, restartable Horizon container.
 - Metrics are snapshotted every five minutes and database failed-job records older than seven days are pruned daily.
 
+Authenticated LLM provider connection testing was then added and stabilized:
+
+- Authenticated, verified backend users can test the last saved API key, Base URL, and active model without resubmitting credentials to the browser.
+- The endpoint reuses the existing provider client manager, supports OpenAI-compatible and Anthropic transports, and is rate limited to ten requests per minute.
+- Health checks use a fixed, non-sensitive prompt and a 128-token output budget so reasoning models such as DeepSeek can still return visible final content.
+- Success responses show provider, model, and duration. Failures return only a localized safe message and sanitized error classification.
+- Connection tests do not create normal `llm_calls` diagnostic rows and never log API keys, upstream response bodies, prompts, or raw model output.
+- Saved API keys remain absent from frontend props and input values. The UI shows only a masked preview and requires a new value to replace the saved key.
+- Inertia standalone HTTP error payloads are normalized even when an error response arrives as a JSON string, and rejected submissions are caught so the page no longer renders an empty error alert or emits an unhandled promise rejection.
+- The saved DeepSeek configuration was exercised through the application action and returned a successful connection result after increasing the health-check output budget from 16 to 128 tokens.
+
 ## Technical Stack
 
 - PHP 8.5
@@ -80,6 +91,8 @@ Use Laravel Boost documentation search before Laravel ecosystem code changes, as
 - Horizon workers are long-lived and must be terminated with `php artisan horizon:terminate` after deployments so the process manager reloads current code.
 - Laravel Horizon monitors the Redis-backed `training` queue, exposes authenticated failed-job retry tooling, and records queue metrics.
 - Horizon metrics snapshot every five minutes, and database failed-job records older than seven days are pruned daily.
+- Saved LLM API keys are write-only from the browser's perspective; settings pages expose only a masked preview.
+- Provider connection tests operate only on persisted configuration, use sanitized structured responses, and do not write normal LLM call diagnostics.
 
 ## Multi-round Training Flow
 
@@ -227,6 +240,30 @@ Behavior:
 - Invalid output or provider failure falls back to the deterministic local conversation generator.
 - LLM call logging remains privacy-safe.
 
+### Provider Connection Testing
+
+Route:
+
+- `POST /llm-providers/{llmProvider}/test-connection`
+
+Key files:
+
+- `app/Actions/Llm/TestLlmProviderConnection.php`
+- `app/Data/Llm/LlmConnectionTestResult.php`
+- `app/Http/Controllers/TestLlmProviderConnectionController.php`
+- `resources/js/pages/llm-providers/Index.vue`
+- `tests/Feature/LlmProviderSettingsTest.php`
+
+Behavior:
+
+- The route is inside the existing `auth` and `verified` group and has a `throttle:10,1` middleware.
+- The test rejects missing saved API keys, Base URLs, or models before sending an upstream request.
+- The health check sends a fixed `Reply with OK only.` request through the existing `LlmClientManager`.
+- Configuration errors return HTTP 400. Sanitized provider or transport failures return HTTP 502.
+- Failure categories include authentication failure, missing endpoint or model, rate limiting, provider outage, connection failure, and invalid response.
+- The frontend blocks testing while provider edits are unsaved and tells the user to save first.
+- The API key input intentionally remains empty after save. Its placeholder displays the masked saved-key preview, while the adjacent badge reports only whether a key is saved.
+
 ## Backend Management
 
 Routes:
@@ -268,13 +305,14 @@ Important test files:
 
 Latest verification:
 
-- Pest: 68 passed, 4 skipped, 343 assertions
+- Pest: 72 passed, 4 skipped, 357 assertions
 - Laravel Pint passed
 - PHPStan passed with zero errors
 - Prettier passed
 - ESLint passed
 - Vue TypeScript check passed
 - Production frontend build passed
+- `git diff --check` passed
 - Known Rolldown `INVALID_ANNOTATION` warnings still originate from `node_modules/reka-ui/node_modules/@vueuse/core`
 - Horizon was started in Sail and reported `Horizon is running`.
 - Unauthenticated HTTP requests to `/horizon` and `/queue-monitor` redirect to login.

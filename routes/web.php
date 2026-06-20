@@ -5,6 +5,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DefaultLlmProviderController;
 use App\Http\Controllers\LlmProviderController;
 use App\Http\Controllers\QueueMonitorController;
+use App\Http\Controllers\TestLlmProviderConnectionController;
 use App\Http\Controllers\Training\RetryTrainingSessionController;
 use App\Http\Controllers\Training\StopTrainingSessionController;
 use App\Http\Controllers\Training\TrainingController;
@@ -55,6 +56,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('llm-providers.update');
     Route::patch('llm-providers/{llmProvider}/default', DefaultLlmProviderController::class)
         ->name('llm-providers.default');
+    Route::post('llm-providers/{llmProvider}/test-connection', TestLlmProviderConnectionController::class)
+        ->middleware('throttle:10,1')
+        ->name('llm-providers.test-connection');
 
     Route::get('training-settings', [TrainingSettingController::class, 'edit'])
         ->name('training-settings.edit');

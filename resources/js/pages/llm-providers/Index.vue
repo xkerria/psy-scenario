@@ -1,11 +1,22 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
-import { Bot, KeyRound, Plus, Save, Star } from '@lucide/vue';
+import { Head, useForm, useHttp } from '@inertiajs/vue3';
+import {
+    Bot,
+    CircleCheck,
+    CircleX,
+    KeyRound,
+    LoaderCircle,
+    Plus,
+    Save,
+    Star,
+    Wifi,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import {
     store,
     update,
 } from '@/actions/App/Http/Controllers/LlmProviderController';
+import TestLlmProviderConnectionController from '@/actions/App/Http/Controllers/TestLlmProviderConnectionController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -66,6 +77,15 @@ type CustomProviderForm = {
     is_default: boolean;
 };
 
+type ConnectionTestResponse = {
+    successful: boolean;
+    message: string;
+    provider: string;
+    model: string;
+    duration_ms: number;
+    error_code: string | null;
+};
+
 const props = defineProps<{
     providers: LlmProvider[];
 }>();
@@ -100,6 +120,10 @@ const selectedProviderId = ref(
         '',
 );
 const showCustomProviderForm = ref(false);
+const testingProviderId = ref<string | null>(null);
+const connectionTestResults = ref<
+    Record<string, ConnectionTestResponse | undefined>
+>({});
 
 const providerForms = Object.fromEntries(
     props.providers.map((provider) => [
@@ -128,6 +152,9 @@ const customProviderForm = useForm<CustomProviderForm>({
     default_model: '',
     is_default: true,
 });
+const connectionTest = useHttp<Record<string, never>, ConnectionTestResponse>(
+    {},
+);
 
 const selectedProvider = computed(() => {
     return props.providers.find(
@@ -142,6 +169,53 @@ const modelOptionsFor = (providerId: string): string[] => {
 const customModelOptions = computed(() =>
     parseModels(customProviderForm.supported_models_text),
 );
+
+const connectionFailure = (
+    provider: LlmProvider,
+    message: string,
+    errorCode: string,
+): ConnectionTestResponse => ({
+    successful: false,
+    message,
+    provider: provider.name,
+    model: providerForms[provider.id].default_model,
+    duration_ms: 0,
+    error_code: errorCode,
+});
+
+const parseConnectionTestResponse = (
+    payload: unknown,
+    provider: LlmProvider,
+): ConnectionTestResponse => {
+    let decoded = payload;
+
+    if (typeof decoded === 'string') {
+        try {
+            decoded = JSON.parse(decoded) as unknown;
+        } catch {
+            return connectionFailure(
+                provider,
+                '连接测试失败，服务器返回了无法解析的响应。',
+                'invalid_server_response',
+            );
+        }
+    }
+
+    if (
+        typeof decoded === 'object' &&
+        decoded !== null &&
+        'message' in decoded &&
+        typeof decoded.message === 'string'
+    ) {
+        return decoded as ConnectionTestResponse;
+    }
+
+    return connectionFailure(
+        provider,
+        '连接测试失败，请稍后重试。',
+        'unknown_error',
+    );
+};
 
 const syncProviderDefaultModel = (providerId: string) => {
     const form = providerForms[providerId];
@@ -190,6 +264,46 @@ const submitCustomProvider = () => {
             preserveScroll: true,
             preserveState: false,
         });
+};
+
+const testProviderConnection = (provider: LlmProvider) => {
+    const form = providerForms[provider.id];
+
+    if (form.isDirty) {
+        connectionTestResults.value[provider.id] = connectionFailure(
+            provider,
+            '请先保存当前配置，再测试已保存的连接。',
+            'unsaved_changes',
+        );
+
+        return;
+    }
+
+    testingProviderId.value = provider.id;
+    connectionTestResults.value[provider.id] = undefined;
+
+    void connectionTest
+        .submit(TestLlmProviderConnectionController(provider.id), {
+            onSuccess: (response) => {
+                connectionTestResults.value[provider.id] =
+                    parseConnectionTestResponse(response, provider);
+            },
+            onHttpException: (response) => {
+                connectionTestResults.value[provider.id] =
+                    parseConnectionTestResponse(response.data, provider);
+            },
+            onNetworkError: () => {
+                connectionTestResults.value[provider.id] = connectionFailure(
+                    provider,
+                    '连接测试请求失败，请检查当前网络。',
+                    'browser_network_error',
+                );
+            },
+            onFinish: () => {
+                testingProviderId.value = null;
+            },
+        })
+        .catch(() => undefined);
 };
 </script>
 
@@ -329,7 +443,11 @@ const submitCustomProvider = () => {
                                     "
                                     type="password"
                                     autocomplete="new-password"
-                                    placeholder="Leave blank to keep existing key"
+                                    :placeholder="
+                                        selectedProvider.has_api_key
+                                            ? `${selectedProvider.api_key_preview ?? '••••'} 已保存；输入新 Key 才会替换`
+                                            : '请输入 API Key'
+                                    "
                                 />
                                 <Badge
                                     variant="outline"
@@ -338,9 +456,8 @@ const submitCustomProvider = () => {
                                 >
                                     {{
                                         selectedProvider.has_api_key
-                                            ? (selectedProvider.api_key_preview ??
-                                              'Configured')
-                                            : 'Required'
+                                            ? '已保存'
+                                            : '未配置'
                                     }}
                                 </Badge>
                             </div>
@@ -444,6 +561,28 @@ const submitCustomProvider = () => {
 
                         <Button
                             type="button"
+                            variant="secondary"
+                            class="gap-2"
+                            :disabled="
+                                providerForms[selectedProvider.id].processing ||
+                                testingProviderId === selectedProvider.id
+                            "
+                            @click="testProviderConnection(selectedProvider)"
+                        >
+                            <LoaderCircle
+                                v-if="testingProviderId === selectedProvider.id"
+                                class="size-4 animate-spin"
+                            />
+                            <Wifi v-else class="size-4" />
+                            {{
+                                testingProviderId === selectedProvider.id
+                                    ? 'Testing...'
+                                    : 'Test saved connection'
+                            }}
+                        </Button>
+
+                        <Button
+                            type="button"
                             variant="outline"
                             class="gap-2"
                             @click="showCustomProviderForm = true"
@@ -452,6 +591,63 @@ const submitCustomProvider = () => {
                             Custom provider
                         </Button>
                     </div>
+
+                    <div
+                        v-if="connectionTestResults[selectedProvider.id]"
+                        class="flex items-start gap-3 rounded-lg border p-4 text-sm"
+                        :class="
+                            connectionTestResults[selectedProvider.id]
+                                ?.successful
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'
+                                : 'border-destructive/40 bg-destructive/5 text-destructive'
+                        "
+                        data-test="connection-test-result"
+                    >
+                        <CircleCheck
+                            v-if="
+                                connectionTestResults[selectedProvider.id]
+                                    ?.successful
+                            "
+                            class="mt-0.5 size-4 shrink-0"
+                        />
+                        <CircleX v-else class="mt-0.5 size-4 shrink-0" />
+                        <div class="grid gap-1">
+                            <p>
+                                {{
+                                    connectionTestResults[selectedProvider.id]
+                                        ?.message
+                                }}
+                            </p>
+                            <p
+                                v-if="
+                                    connectionTestResults[selectedProvider.id]
+                                        ?.successful
+                                "
+                                class="text-xs opacity-75"
+                            >
+                                {{
+                                    connectionTestResults[selectedProvider.id]
+                                        ?.provider
+                                }}
+                                ·
+                                {{
+                                    connectionTestResults[selectedProvider.id]
+                                        ?.model
+                                }}
+                                ·
+                                {{
+                                    connectionTestResults[selectedProvider.id]
+                                        ?.duration_ms
+                                }}
+                                ms
+                            </p>
+                        </div>
+                    </div>
+
+                    <p class="text-xs text-muted-foreground">
+                        The test uses the last saved API key, Base URL, and
+                        active model. Unsaved field changes are not sent.
+                    </p>
                 </form>
             </CardContent>
         </Card>
