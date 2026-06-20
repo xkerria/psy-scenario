@@ -8,9 +8,27 @@
 
 ## 本次对话变更
 
+### `--live` 模式修复：真实 LLM 评估现已可用
+
+**问题**：`sail artisan prompt:evaluate --live --type=round` 虽然传了 `--live` 标志，但实际上从未调用真实 LLM。原因链：
+
+1. `buildFakeTrainingSession()` 构建的会话对象缺少 `scenario` 关联
+2. `PromptBuilder::round()` 尝试访问 `$session->scenario->title` → `ErrorException`（访问 null 属性）
+3. `LlmTrainingConversationGenerator::round()` 的 `catch (Throwable)` 静默吞掉异常，回退到 Fake 生成器
+4. 评估结果显示 PASS，耗时约 50ms，但实际跑的是 Fake 规则引擎
+
+**修复**：`app/Console/Commands/PromptEvaluateCommand.php` 的 `buildFakeTrainingSession()` 现在：
+
+- 从测试案例 `input.scenario_title` 和 `input.situation_prompt` 构建 `TrainingScenario` 对象，通过 `setRelation('scenario', ...)` 挂载到会话
+- 从测试案例 `input.previous_rounds` 构建历史轮次集合，通过 `setRelation('rounds', ...)` 挂载，使多轮案例能携带对话上下文
+
+**验证结果**：修复后 `--live` 模式成功调用 DeepSeek API，单案例耗时 6855ms（vs 修复前 50ms），LLM 调用诊断记录显示 `status: succeeded`，449 input / 506 output tokens。
+
+### 之前的变更
+
 新增了 Prompt 评估后台管理页面，并将 `.codex/project-context.md` 移至项目根目录 `PROJECT-CONTEXT.md`，实现跨工具兼容。
 
-### Prompt 评估管理页面
+#### Prompt 评估管理页面
 
 - `GET /admin/prompt-evaluations` — 测试案例列表页，按类别/Prompt 类型筛选，五个统计卡片（总案例、回归案例、通过、失败、错误），分页表格，状态徽章
 - `GET /admin/prompt-evaluations/{promptTestCase}` — 案例详情页，元数据网格、输入/期望行为 JSON 展示、运行历史表格（含验证结果详情）
@@ -25,7 +43,7 @@
 - `resources/js/pages/admin/prompt-evaluations/Show.vue`
 - `resources/js/routes/admin/prompt-evaluations/index.ts`（Wayfinder 自动生成）
 
-### 构建环境重要说明
+#### 构建环境重要说明
 
 **前端生产构建必须在 Sail 容器内执行：** `sail npm run build`
 
@@ -394,10 +412,11 @@ sail artisan prompt:evaluate --output=json > evaluation-report.json
 ### 架构
 
 - 默认评估使用确定性 `FakeTrainingConversationGenerator` 作为零成本基线
-- `--live` 标志切换为真实 LLM 评估（需要配置提供商）
+- `--live` 标志切换为真实 LLM 评估，**前提**：已配置默认启用的 LLM 提供商（`is_default=true`、`is_enabled=true`、已填 API Key/Base URL/Model）。测试案例的 `input` 中必须包含 `scenario_title` 和 `situation_prompt` 字段
 - 危机/安全类测试案例直接调用 `TrainingSafetyClassifier` 而非生成器
 - 每次运行记录 `prompt_version`、`provider`、`model`、`duration_ms`、完整 `output` 和 `validation_results`
 - `--repeat=N` 支持每个案例的稳定性测试，对同一输入运行 N 次后可分析分数方差
+- `buildFakeTrainingSession()` 负责从测试案例 input 构建模拟会话（含 scenario 关联和历史轮次），同时服务于 Fake 和 Live 两种评估路径
 
 ---
 

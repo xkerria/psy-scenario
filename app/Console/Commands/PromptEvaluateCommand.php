@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\PromptEvaluationRun;
 use App\Models\PromptTestCase;
 use App\Models\TrainingRound;
+use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Services\Training\FakeTrainingConversationGenerator;
 use App\Services\Training\LlmTrainingConversationGenerator;
@@ -240,6 +241,32 @@ class PromptEvaluateCommand extends Command
             'completed_rounds' => $input['completed_rounds'] ?? 0,
             'end_reason' => $input['end_reason'] ?? null,
         ]);
+
+        // 设置 scenario 关联，使 PromptBuilder 能读取场景标题和情境描述
+        $scenario = new TrainingScenario;
+        $scenario->forceFill([
+            'title' => $input['scenario_title'] ?? '',
+            'situation_prompt' => $input['situation_prompt'] ?? '',
+        ]);
+        $session->setRelation('scenario', $scenario);
+
+        // 设置历史轮次（previous_rounds），使多轮评估案例能携带对话上下文
+        $previousRounds = new \Illuminate\Database\Eloquent\Collection;
+        foreach (($input['previous_rounds'] ?? []) as $roundData) {
+            if (! is_array($roundData)) {
+                continue;
+            }
+            $prevRound = new TrainingRound;
+            $prevRound->forceFill([
+                'round_number' => $roundData['round'] ?? 1,
+                'status' => TrainingRound::STATUS_COMPLETED,
+                'user_message' => $roundData['learner'] ?? '',
+                'roleplay_response' => $roundData['roommate'] ?? '',
+                'coach_feedback' => $roundData['coach_feedback'] ?? null,
+            ]);
+            $previousRounds->add($prevRound);
+        }
+        $session->setRelation('rounds', $previousRounds);
 
         return $session;
     }
