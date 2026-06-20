@@ -6,6 +6,7 @@ use App\Data\Llm\LlmChatRequest;
 use App\Models\PromptTemplate;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
+use App\PromptType;
 use App\Support\Training\DormitoryTrainingContent;
 use JsonException;
 
@@ -15,7 +16,7 @@ class TrainingConversationPromptBuilder
      * Hardcoded fallbacks used when no active template exists in DB.
      */
     private const FALLBACKS = [
-        PromptTemplate::TYPE_GOALS => [
+        PromptType::Goals->value => [
             'system_prompt' => <<<'PROMPT'
 你是一名中国高校寝室沟通训练教练。请根据具体冲突情境和学习者的心理卡点，设计 4 个可供选择的沟通训练目标。
 
@@ -38,7 +39,7 @@ class TrainingConversationPromptBuilder
 PROMPT,
             'user_prompt_template' => "训练上下文：\n{context}",
         ],
-        PromptTemplate::TYPE_ROUND => [
+        PromptType::Round->value => [
             'system_prompt' => <<<'PROMPT'
 你同时承担两个明确区分的角色：
 1. "室友角色"：根据寝室冲突情境自然回应学习者。回应应真实但不过度敌意，并推动沟通继续。
@@ -73,7 +74,7 @@ PROMPT,
 PROMPT,
             'user_prompt_template' => "完整训练上下文：\n{context}",
         ],
-        PromptTemplate::TYPE_REPORT => [
+        PromptType::Report->value => [
             'system_prompt' => <<<'PROMPT'
 你是一名沟通训练教练。请根据完整的多轮角色扮演记录生成本次训练报告。
 
@@ -118,7 +119,7 @@ PROMPT,
     ): LlmChatRequest {
         $trainingSession->loadMissing(['scenario']);
 
-        $template = $this->resolveTemplate(PromptTemplate::TYPE_GOALS, $promptTemplate);
+        $template = $this->resolveTemplate(PromptType::Goals, $promptTemplate);
 
         $context = $this->encode([
             'scenario' => $trainingSession->scenario->title,
@@ -144,7 +145,7 @@ PROMPT,
     ): LlmChatRequest {
         $trainingSession->loadMissing(['scenario', 'rounds']);
 
-        $template = $this->resolveTemplate(PromptTemplate::TYPE_ROUND, $promptTemplate);
+        $template = $this->resolveTemplate(PromptType::Round, $promptTemplate);
 
         $history = $trainingSession->rounds
             ->where('status', TrainingRound::STATUS_COMPLETED)
@@ -186,7 +187,7 @@ PROMPT,
     ): LlmChatRequest {
         $trainingSession->loadMissing(['scenario', 'rounds']);
 
-        $template = $this->resolveTemplate(PromptTemplate::TYPE_REPORT, $promptTemplate);
+        $template = $this->resolveTemplate(PromptType::Report, $promptTemplate);
 
         $context = $this->encode([
             'scenario' => $trainingSession->scenario->title,
@@ -220,10 +221,10 @@ PROMPT,
      *
      * @return array{system_prompt: string, user_prompt_template: string, version: string}
      */
-    private function resolveTemplate(string $type, ?PromptTemplate $promptTemplate = null): array
+    private function resolveTemplate(PromptType $type, ?PromptTemplate $promptTemplate = null): array
     {
         if ($promptTemplate !== null) {
-            if ($promptTemplate->type !== $type) {
+            if ($promptTemplate->type !== $type->value) {
                 throw new \InvalidArgumentException('Prompt template type does not match the requested operation.');
             }
 
@@ -244,8 +245,18 @@ PROMPT,
             ];
         }
 
+        $fallback = match ($type) {
+            PromptType::Goals => self::FALLBACKS[PromptType::Goals->value],
+            PromptType::Round => self::FALLBACKS[PromptType::Round->value],
+            PromptType::Report => self::FALLBACKS[PromptType::Report->value],
+            PromptType::Safety, PromptType::SafetySeed => throw new \InvalidArgumentException(
+                "Prompt type [{$type->value}] is not a conversation prompt.",
+            ),
+        };
+
         return [
-            ...self::FALLBACKS[$type],
+            'system_prompt' => $fallback['system_prompt'],
+            'user_prompt_template' => $fallback['user_prompt_template'],
             'version' => PromptTemplate::fallbackVersion($type),
         ];
     }

@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
 最后更新：2026-06-20
-当前分支：`prompt-engineering`
+当前分支：`feature/safety-classifier-v2`
 
 ## 文档职责
 
@@ -73,7 +73,7 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 
 Prompt 模板已从硬编码日常配置迁移到数据库 `prompt_templates`：
 
-- 类型为 `goals`、`round`、`report`。
+- 类型为 `goals`、`round`、`report`、`safety`、`safety_seed`。
 - 数据库激活模板优先；`TrainingConversationPromptBuilder::FALLBACKS` 仅作灾难回退。
 - 编辑保存会自动创建下一修订草稿，不覆盖历史版本。
 - `user_prompt_template` 必须包含 `{context}`。
@@ -95,13 +95,17 @@ Prompt 模板已从硬编码日常配置迁移到数据库 `prompt_templates`：
 
 ### Prompt 评估
 
-- 29 个初始案例覆盖正常、攻击性、危机、模糊、操控性和情绪化输入。
-- 类型覆盖目标生成、对话轮次和报告生成。
+- 35 个初始案例覆盖正常、攻击性、危机、模糊、操控性和情绪化输入。
+- 类型覆盖目标生成、对话轮次、报告生成、安全分类和安全关键词生成。
 - 支持 Fake 基线、真实 LLM、类型筛选、回归案例和重复运行。
 - 评估运行记录 Prompt 版本、提供商、模型、耗时、输出和验证结果。
 - `prompt_evaluation_batches` 记录版本绑定的批次模式、范围、进度和结果统计。
 - 后台评估页支持按模板版本筛选并查看最近批次。
 - 真实 LLM 模式若回退到本地生成器，运行会记为 `error`。
+- `PromptType` Enum 统一维护类型值、中文标签和版本前缀，不再保留 `PromptTemplate::TYPE_*` 或 `PromptTestCase::TYPE_*` 兼容常量。
+- 每种类型由独立 `PromptTypeEvaluator` 实现生成和验证逻辑，`PromptTypeEvaluatorRegistry` 负责解析并检查注册完整性。
+- `PromptEvaluationRunner` 同时服务 Artisan Command 和 Horizon Job；队列任务不再通过 `Artisan::call()` 间接执行评估。
+- `safety` 与 `safety_seed` 的真实评估复用生产服务，确定性本地基线不调用 LLM；批次案例重试具备幂等保护。
 
 命令入口：
 
@@ -111,6 +115,34 @@ sail artisan prompt:evaluate --type=round
 sail artisan prompt:evaluate --regression
 sail artisan prompt:evaluate --repeat=5 --type=round --output=json
 sail artisan prompt:evaluate --live --type=round
+```
+
+### 安全分类器
+
+安全分类器已从简单的 8 关键词匹配升级为三层架构：
+
+1. **LLM 分类（主路径）**：通过 `LlmSafetyClassifier` 调用 LLM 进行语义级别的安全判断，能区分上下文（如"想买紫砂壶" vs "我想紫砂"）。安全分类 Prompt 作为 `safety` 类型纳入 `prompt_templates` 体系统一管理。
+2. **DB 关键词匹配（兜底）**：`safety_keywords` 表存储 AI 生成的关键词词典，带 30 分钟缓存。LLM 不可用时自动降级。
+3. **硬编码常量（最终兜底）**：自我伤害模式归为 `urgent`，他人指向暴力威胁模式归为 `flagged`，作为数据库也不可用时的最后防线。
+
+分类结果三态：
+- `normal`：正常训练
+- `flagged`：标记继续（前端温和提示，后台记录，LLM 正常调用）
+- `urgent`：立即 `safety_hold` 终止，不消耗轮次
+
+`urgent` 输入会额外持久化一条状态为 `safety_hold` 的 `training_rounds` 记录，保留用户原始消息供后台审查，但不计入完成轮数。
+
+关键词词典管理：
+- 后台 CRUD 页面（`/admin/safety-keywords`）支持分页、筛选、手动增删改
+- `sail artisan safety:seed-keywords` 命令调用 LLM 批量生成种子关键词
+- 后台"AI 重新生成"按钮通过 `RegenerateSafetyKeywords` Job 异步投递到 `evaluations` 队列
+- 关键词生成 Prompt 作为 `safety_seed` 类型纳入 `prompt_templates` 体系
+- 命令、后台 Job 和 Prompt Evaluator 统一复用 `SafetyKeywordGenerator`
+
+命令入口：
+```bash
+sail artisan safety:seed-keywords
+sail artisan safety:seed-keywords --category=suicide --dry-run
 ```
 
 ### 后台管理
@@ -145,10 +177,19 @@ sail artisan prompt:evaluate --live --type=round
 
 ### Prompt 工程化
 
+- `app/PromptType.php`
+- `app/Contracts/PromptTypeEvaluator.php`
 - `app/Models/PromptTemplate.php`
 - `app/Models/PromptTestCase.php`
 - `app/Models/PromptEvaluationBatch.php`
 - `app/Models/PromptEvaluationRun.php`
+- `app/Services/Prompt/PromptTypeEvaluatorRegistry.php`
+- `app/Services/Prompt/PromptEvaluationRunner.php`
+- `app/Services/Prompt/GoalsEvaluator.php`
+- `app/Services/Prompt/RoundEvaluator.php`
+- `app/Services/Prompt/ReportEvaluator.php`
+- `app/Services/Prompt/SafetyEvaluator.php`
+- `app/Services/Prompt/SafetySeedEvaluator.php`
 - `app/Console/Commands/PromptEvaluateCommand.php`
 - `app/Jobs/RunPromptEvaluationCase.php`
 - `app/Http/Controllers/Admin/PromptTemplateController.php`
@@ -157,6 +198,23 @@ sail artisan prompt:evaluate --live --type=round
 - `resources/js/pages/admin/prompt-templates/Edit.vue`
 - `resources/js/pages/admin/prompt-evaluations/Index.vue`
 - `resources/js/pages/admin/prompt-evaluations/Show.vue`
+
+### 安全分类器
+
+- `app/Services/Training/TrainingSafetyClassifier.php`
+- `app/Services/Training/LlmSafetyClassifier.php`
+- `app/Services/Training/SafetyKeywordGenerator.php`
+- `app/Data/Training/SafetyClassificationResult.php`
+- `app/Data/Training/SafetyKeywordGenerationResult.php`
+- `app/Models/SafetyKeyword.php`
+- `app/Jobs/RegenerateSafetyKeywords.php`
+- `app/Console/Commands/SafetySeedKeywordsCommand.php`
+- `app/Http/Controllers/Admin/SafetyKeywordController.php`
+- `app/Http/Controllers/Admin/RegenerateSafetyKeywordsController.php`
+- `app/Http/Requests/Admin/StoreSafetyKeywordRequest.php`
+- `app/Http/Requests/Admin/UpdateSafetyKeywordRequest.php`
+- `resources/js/pages/admin/safety-keywords/Index.vue`
+- `resources/js/pages/admin/safety-keywords/Edit.vue`
 
 ### 队列与设置
 
@@ -178,23 +236,26 @@ sail artisan prompt:evaluate --live --type=round
 - `2026_06_20_083220_create_prompt_evaluation_batches_table.php`
 - `2026_06_20_083220_link_prompt_evaluation_runs_to_templates_and_batches.php`
 - `2026_06_20_085656_add_archived_at_to_prompt_templates_table.php`
+- `2026_06_20_100803_create_safety_keywords_table.php`
 
 迁移已在 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- Pest：104 通过，4 跳过，563 断言
+- Pest：150 通过，4 跳过，744 断言
+- Larastan：0 错误
 - Laravel Pint：通过
-- TypeScript：通过
-- ESLint：通过
-- Sail 前端生产构建：通过
-- Wayfinder 路由类型：已重新生成
+- `git diff --check`：通过
+- 本次未修改前端路由或 Vue 代码，因此未重新运行 Wayfinder 和前端生产构建
 - Horizon：代码更新后已终止并由容器重新拉起
 
 已知构建警告：Rolldown 的 `INVALID_ANNOTATION` 来自 `node_modules/reka-ui/node_modules/@vueuse/core`。
 
 ## 已知问题与后续工作
 
+- 安全分类器：LLM 主路径默认开启，需在生产环境配置 `LlmSafetyClassifier` 的降级监控。
+- 在后台重新运行 `safety-v2` 与 `safety-seed-v2` 的完整真实 LLM 评估，确认通过后再激活。
+- `safety_keywords` 词典当前通过命令和后台手动管理，后续可接入自动学习闭环（LLM 分类时自动建议新词）。
 - 配置生产环境 Horizon 进程监控和告警。
 - 审查并处理当前 Guzzle 安全公告。
 - 添加 LLM 调用指标页面。

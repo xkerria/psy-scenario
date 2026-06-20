@@ -3,8 +3,15 @@
 namespace App\Providers;
 
 use App\Contracts\TrainingFeedbackGenerator;
+use App\Services\Prompt\GoalsEvaluator;
+use App\Services\Prompt\PromptTypeEvaluatorRegistry;
+use App\Services\Prompt\ReportEvaluator;
+use App\Services\Prompt\RoundEvaluator;
+use App\Services\Prompt\SafetyEvaluator;
+use App\Services\Prompt\SafetySeedEvaluator;
 use App\Services\Training\LlmTrainingFeedbackGenerator;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -13,11 +20,29 @@ use Illuminate\Validation\Rules\Password;
 class AppServiceProvider extends ServiceProvider
 {
     /**
+     * Evaluators are self-describing through PromptTypeEvaluator::type().
+     *
+     * @var list<class-string>
+     */
+    private const EVALUATORS = [
+        GoalsEvaluator::class,
+        RoundEvaluator::class,
+        ReportEvaluator::class,
+        SafetyEvaluator::class,
+        SafetySeedEvaluator::class,
+    ];
+
+    /**
      * Register any application services.
      */
     public function register(): void
     {
         $this->app->bind(TrainingFeedbackGenerator::class, LlmTrainingFeedbackGenerator::class);
+
+        $this->app->tag(self::EVALUATORS, 'prompt-type-evaluators');
+        $this->app->singleton(PromptTypeEvaluatorRegistry::class, function (Application $app): PromptTypeEvaluatorRegistry {
+            return new PromptTypeEvaluatorRegistry($app->tagged('prompt-type-evaluators'));
+        });
     }
 
     /**

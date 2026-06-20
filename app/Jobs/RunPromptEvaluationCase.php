@@ -5,12 +5,11 @@ namespace App\Jobs;
 use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
 use App\Models\PromptTestCase;
+use App\Services\Prompt\PromptEvaluationRunner;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 use Throwable;
 
 class RunPromptEvaluationCase implements ShouldBeUnique, ShouldQueue
@@ -35,7 +34,7 @@ class RunPromptEvaluationCase implements ShouldBeUnique, ShouldQueue
         $this->onQueue('evaluations');
     }
 
-    public function handle(): void
+    public function handle(PromptEvaluationRunner $runner): void
     {
         $batch = PromptEvaluationBatch::query()
             ->with('promptTemplate')
@@ -45,17 +44,14 @@ class RunPromptEvaluationCase implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $exitCode = Artisan::call('prompt:evaluate', [
-            '--cases' => $this->promptTestCaseId,
-            '--template' => $batch->prompt_template_id,
-            '--batch' => $batch->id,
-            '--live' => $batch->mode === PromptEvaluationBatch::MODE_LIVE,
-            '--output' => 'json',
-        ]);
+        $testCase = PromptTestCase::query()->findOrFail($this->promptTestCaseId);
 
-        if ($exitCode !== 0) {
-            throw new RuntimeException('Prompt evaluation command failed.');
-        }
+        $runner->run(
+            case: $testCase,
+            useLive: $batch->mode === PromptEvaluationBatch::MODE_LIVE,
+            promptTemplate: $batch->promptTemplate,
+            batch: $batch,
+        );
     }
 
     public function uniqueId(): string
@@ -88,7 +84,7 @@ class RunPromptEvaluationCase implements ShouldBeUnique, ShouldQueue
             'prompt_test_case_id' => $testCase->id,
             'prompt_template_id' => $batch->prompt_template_id,
             'prompt_evaluation_batch_id' => $batch->id,
-            'prompt_version' => $batch->promptTemplate?->version ?? 'error',
+            'prompt_version' => $batch->promptTemplate->version,
             'provider' => $batch->mode,
             'model' => 'error',
             'status' => PromptEvaluationRun::STATUS_ERROR,

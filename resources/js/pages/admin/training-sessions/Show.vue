@@ -118,6 +118,30 @@ const statusVariant = (status: string) => {
 
     return 'outline';
 };
+
+const safetyLevelVariant = (level: string) => {
+    if (level === 'urgent') {
+        return 'destructive';
+    }
+
+    if (level === 'flagged') {
+        return 'outline';
+    }
+
+    return null;
+};
+
+const safetyLevelLabel = (level: string): string => {
+    if (level === 'urgent') {
+        return '紧急';
+    }
+
+    if (level === 'flagged') {
+        return '需关注';
+    }
+
+    return level;
+};
 </script>
 
 <template>
@@ -170,6 +194,17 @@ const statusVariant = (status: string) => {
                 <p class="mt-2 text-sm">
                     {{ trainingSession.end_reason ?? '—' }}
                 </p>
+            </div>
+            <div>
+                <p class="text-xs text-muted-foreground">安全级别</p>
+                <Badge
+                    v-if="safetyLevelVariant(trainingSession.safety_level)"
+                    class="mt-2"
+                    :variant="safetyLevelVariant(trainingSession.safety_level)"
+                >
+                    {{ safetyLevelLabel(trainingSession.safety_level) }}
+                </Badge>
+                <p v-else class="mt-2 text-sm">正常</p>
             </div>
         </section>
 

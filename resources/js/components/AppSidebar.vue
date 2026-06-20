@@ -10,6 +10,7 @@ import {
     LayoutGrid,
     MessagesSquare,
     Settings2,
+    ShieldCheck,
 } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -27,6 +28,7 @@ import {
 import { dashboard, queueMonitor } from '@/routes';
 import { index as promptEvaluationsIndex } from '@/routes/admin/prompt-evaluations';
 import { index as promptTemplatesIndex } from '@/routes/admin/prompt-templates';
+import { index as safetyKeywordsIndex } from '@/routes/admin/safety-keywords';
 import { index as trainingSessionsIndex } from '@/routes/admin/training-sessions';
 import { index as llmProvidersIndex } from '@/routes/llm-providers';
 import { edit as trainingSettingsEdit } from '@/routes/training-settings';
@@ -62,6 +64,11 @@ const mainNavItems: NavItem[] = [
         title: 'Prompt 评估',
         href: promptEvaluationsIndex(),
         icon: FlaskConical,
+    },
+    {
+        title: '安全关键词',
+        href: safetyKeywordsIndex(),
+        icon: ShieldCheck,
     },
     {
         title: '队列监控',

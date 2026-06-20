@@ -29,14 +29,27 @@ class TrainingRoundController extends Controller
 
             $safetyLevel = $safetyClassifier->classify($message);
 
-            if ($safetyLevel !== 'normal') {
+            if ($safetyLevel === TrainingSafetyClassifier::LEVEL_URGENT) {
                 $lockedSession->forceFill([
                     'status' => TrainingSession::STATUS_SAFETY_HOLD,
                     'safety_level' => $safetyLevel,
                     'end_reason' => TrainingSession::END_REASON_SAFETY_HOLD,
                 ])->save();
 
+                TrainingRound::query()->create([
+                    'training_session_id' => $lockedSession->id,
+                    'round_number' => $lockedSession->completed_rounds + 1,
+                    'status' => TrainingRound::STATUS_SAFETY_HOLD,
+                    'user_message' => $message,
+                ]);
+
                 return;
+            }
+
+            if ($safetyLevel === TrainingSafetyClassifier::LEVEL_FLAGGED) {
+                $lockedSession->forceFill([
+                    'safety_level' => $safetyLevel,
+                ])->save();
             }
 
             $roundNumber = $lockedSession->completed_rounds + 1;

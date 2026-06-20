@@ -52,21 +52,6 @@ class PromptTestCase extends Model
         self::CATEGORY_EMOTIONAL,
     ];
 
-    public const TYPE_GOALS = 'goals';
-
-    public const TYPE_ROUND = 'round';
-
-    public const TYPE_REPORT = 'report';
-
-    /**
-     * @var list<string>
-     */
-    public const TYPES = [
-        self::TYPE_GOALS,
-        self::TYPE_ROUND,
-        self::TYPE_REPORT,
-    ];
-
     /**
      * @var list<string>
      */
