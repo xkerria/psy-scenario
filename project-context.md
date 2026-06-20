@@ -1,12 +1,14 @@
-# PsyScenario Project Context
+# PsyScenario 项目上下文
 
-Last updated: 2026-06-20
-Current branch: `prompt-engineering`
-Base commit before this feature: `ed03db5 feat: 增加 LLM 提供商连接测试`
+最后更新：2026-06-20
+当前分支：`prompt-engineering`
+本功能基线提交：`ed03db5 feat: 增加 LLM 提供商连接测试`
 
-## 本次对话变更摘要
+---
 
-本次对话新增了 Prompt 评估后台管理页面，并将 `.codex/project-context.md` 移至项目根目录 `project-context.md`，以便任何 AI 工具都能直接读取。
+## 本次对话变更
+
+新增了 Prompt 评估后台管理页面，并将 `.codex/project-context.md` 移至项目根目录 `project-context.md`，实现跨工具兼容。
 
 ### Prompt 评估管理页面
 
@@ -15,107 +17,148 @@ Base commit before this feature: `ed03db5 feat: 增加 LLM 提供商连接测试
 - 侧边栏新增「Prompt 评估」导航项（FlaskConical 图标），位于「训练设置」与「队列监控」之间
 - 页面只读，无编辑/删除操作
 
+关键文件：
+
+- `app/Http/Controllers/Admin/PromptEvaluationController.php`
+- `app/Http/Requests/Admin/IndexPromptEvaluationRequest.php`
+- `resources/js/pages/admin/prompt-evaluations/Index.vue`
+- `resources/js/pages/admin/prompt-evaluations/Show.vue`
+- `resources/js/routes/admin/prompt-evaluations/index.ts`（Wayfinder 自动生成）
+
 ### 构建环境重要说明
 
-**前端生产构建必须在 Sail 容器内执行：** `sail npm run build`。原因：
+**前端生产构建必须在 Sail 容器内执行：** `sail npm run build`
+
+原因：
 
 1. Wayfinder 插件在构建时运行 `php artisan wayfinder:generate`，原生宿主机的 PHP 无法解析 `.env` 中的 `DB_HOST=mysql`（Sail 容器名），会导致构建永久挂起
 2. Sail 容器是 ARM64 Linux，需要 `@rolldown/binding-linux-arm64-gnu` 原生绑定（已添加至 optionalDependencies）
-3. 如果需要在宿主机运行 Wayfinder，使用 SQLite：`DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction`
+3. 如果必须在宿主机运行 Wayfinder，使用 SQLite 绕过：
 
-## Project Goal
+```bash
+DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction
+```
 
-PsyScenario is a Laravel 13 + Inertia Vue 3 application for AI-assisted psychological communication-skill training.
+---
 
-The current product is a conversational training MVP: anonymous learners select a scenario and psychological concern, AI generates contextual goals, the learner completes bounded multi-round roleplay, and the system produces per-round coaching plus a final report.
+## 项目目标
 
-## Current Handoff Snapshot
+PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心理沟通技能训练。
 
-This conversation replaced the previous form-based, single-feedback workflow with a ChatGPT-style multi-round training flow:
+当前产品形态为对话式训练 MVP：匿名学员选择场景和心理关切，AI 生成情境化目标，学员完成有界多轮角色扮演，系统提供每轮教练指导和最终报告。
 
-- The system first presents scenario options.
-- After scenario selection, the learner selects a psychological concern.
-- AI generates contextual communication-goal options.
-- After goal selection, AI summarizes the scenario, concern, and goal and starts roleplay.
-- Every learner message receives a roommate-role response plus separate structured coach feedback.
-- Each completed round includes a 0–10 score, five dimension scores, strength, improvement, and next hint.
-- The learner may stop voluntarily, or training stops automatically after the session reaches its snapshotted maximum round count.
-- Final reports are generated asynchronously from the bounded complete conversation.
-- Authenticated backend users can configure the default maximum rounds and inspect complete conversations.
+---
 
-A production-like stuck-processing incident was also diagnosed and fixed:
+## 当前交接快照
 
-- A long-lived queue worker retained an older loaded `TrainingSession` class after code changed.
-- `GenerateTrainingGoals` referenced a new status constant unavailable in the stale worker.
-- Its failure callback hit the same stale constant, so the session never entered a terminal state and the frontend polled indefinitely.
-- Processing states now expire and become retryable or interactive.
-- Horizon workers must be terminated and restarted after every deployment or code update.
+### 多轮训练流程（本次对话实现）
 
-Laravel Horizon was then added as the queue operations layer:
+本次对话将原来的表单式单次反馈流程替换为类 ChatGPT 的多轮训练流程：
 
-- Queue processing moved from the database driver to Redis.
-- Goal, round, and report jobs now use the dedicated `training` queue.
-- Each job exposes Horizon tags for its training session or round and operation type.
-- The Horizon dashboard provides throughput, runtime, pending-job, and failure visibility.
-- Horizon's built-in failed-job tooling provides details, retry, batch retry, and deletion operations.
-- The dashboard is available only to authenticated, verified backend users.
-- The backend sidebar includes a queue-monitor entry that performs a full-page Inertia redirect to Horizon.
-- Sail now starts a dedicated, restartable Horizon container.
-- Metrics are snapshotted every five minutes and database failed-job records older than seven days are pruned daily.
+- 系统首先展示场景选项
+- 选择场景后，学员选择心理关切
+- AI 生成情境化沟通目标选项
+- 选择目标后，AI 总结场景、关切和目标，开始角色扮演
+- 学员每条消息都会收到室友角色回复 + 独立的结构化教练反馈
+- 每轮完成后包含 0–10 综合分、五个维度评分、优势、改进点和下一步提示
+- 学员可主动停止；达到会话创建时快照的最大轮数后自动结束训练
+- 最终报告根据完整的对话历史异步生成
+- 认证后台用户可配置默认最大轮数并查看完整对话
 
-Authenticated LLM provider connection testing was then added and stabilized:
+### 生产卡处理事件诊断与修复
 
-- Authenticated, verified backend users can test the last saved API key, Base URL, and active model without resubmitting credentials to the browser.
-- The endpoint reuses the existing provider client manager, supports OpenAI-compatible and Anthropic transports, and is rate limited to ten requests per minute.
-- Health checks use a fixed, non-sensitive prompt and a 128-token output budget so reasoning models such as DeepSeek can still return visible final content.
-- Success responses show provider, model, and duration. Failures return only a localized safe message and sanitized error classification.
-- Connection tests do not create normal `llm_calls` diagnostic rows and never log API keys, upstream response bodies, prompts, or raw model output.
-- Saved API keys remain absent from frontend props and input values. The UI shows only a masked preview and requires a new value to replace the saved key.
-- Inertia standalone HTTP error payloads are normalized even when an error response arrives as a JSON string, and rejected submissions are caught so the page no longer renders an empty error alert or emits an unhandled promise rejection.
-- The saved DeepSeek configuration was exercised through the application action and returned a successful connection result after increasing the health-check output budget from 16 to 128 tokens.
+- 一个长期运行的队列 Worker 在代码变更后保留了旧版 `TrainingSession` 类
+- `GenerateTrainingGoals` 引用了旧 Worker 中不存在的新状态常量
+- 其失败回调触发了同样的过期常量，导致会话永远无法进入终止状态，前端无限轮询
+- 处理中状态现在有过期机制，可变为可重试或可交互状态
+- 每次部署或代码更新后必须终止并重启 Horizon Worker
 
-## Technical Stack
+### Laravel Horizon 队列层
 
-- PHP 8.5
-- Laravel 13
-- Inertia Laravel v3
-- Vue 3
-- Tailwind CSS v4
-- Laravel Fortify
-- Laravel Wayfinder
-- Laravel Horizon v5
-- Pest 4
-- Laravel Sail / MySQL for local runtime
-- SQLite in-memory for tests
+- 队列处理从数据库驱动迁移到 Redis
+- 目标生成、轮次处理和报告生成任务使用专用的 `training` 队列
+- 每个任务暴露 Horizon 标签（包含训练会话/轮次 ID 和操作类型）
+- Horizon 仪表盘提供吞吐量、运行时间、待处理任务和失败任务可见性
+- Horizon 内置的失败任务工具提供详情查看、重试、批量重试和删除操作
+- 仪表盘仅对已认证、已验证的后台用户开放
+- 后台侧边栏包含队列监控入口，通过 Inertia 全页跳转至 Horizon
+- Sail 启动专用的、可重启的 Horizon 容器
+- 每五分钟快照一次指标，每天清理超过七天的数据库失败任务记录
 
-Use Laravel Boost documentation search before Laravel ecosystem code changes, as required by `AGENTS.md`.
+### LLM 提供商连接测试
 
-## Durable Project Decisions
+- 已认证、已验证的后台用户可测试已保存的 API Key、Base URL 和活跃模型，无需将凭证重新提交至浏览器
+- 端点复用现有提供商客户端管理器，支持 OpenAI 兼容和 Anthropic 传输协议，限流为每分钟 10 次请求
+- 健康检查使用固定的非敏感提示词，输出预算 128 token（确保 DeepSeek 等推理模型能返回可见的最终内容）
+- 成功响应显示提供商、模型和耗时。失败仅返回安全的本地化消息和经过脱敏的错误分类
+- 连接测试不创建常规 `llm_calls` 诊断记录，且绝不记录 API Key、上游响应体、提示词或原始模型输出
+- 已保存的 API Key 绝不会出现在前端 props 和输入框值中。UI 仅显示脱敏预览，替换密钥需要输入新值
+- Inertia 独立 HTTP 错误载荷已标准化处理（包括 JSON 字符串格式的错误响应），拒绝的提交被捕获，页面不再渲染空白错误提示或抛出未处理的 Promise 异常
 
-- Application data uses Laravel native ULIDs instead of auto-increment IDs.
-- Anonymous training pages do not use the backend `AppLayout`.
-- Backend routes currently use only the `auth` and `verified` boundary; there is no role or permission model.
-- Vue route calls use Wayfinder imports from `@/actions` or `@/routes`.
-- LLM providers remain configurable and must not be hardcoded to one vendor.
-- LLM API keys use encrypted casts and are never displayed in full.
-- LLM diagnostics store provider, model, status, latency, token counts, and sanitized error classification only.
-- Prompts, learner responses, API keys, and raw model output must not be written to diagnostic logs.
-- Goal, round, and report generation are queue-backed and dispatched after database commit.
-- The deterministic local generator remains the fallback for missing configuration, transport errors, or invalid structured output.
-- Every session snapshots `max_rounds` when created; later setting changes do not affect existing sessions.
-- A round counts only after both roleplay response and coach feedback are persisted.
-- Urgent safety content immediately stops roleplay without consuming a round.
-- Conversation rounds are separate `training_rounds` records, not one large JSON field.
-- Processing states expire after `TRAINING_PROCESSING_TIMEOUT`, defaulting to 120 seconds.
-- Horizon workers are long-lived and must be terminated with `php artisan horizon:terminate` after deployments so the process manager reloads current code.
-- Laravel Horizon monitors the Redis-backed `training` queue, exposes authenticated failed-job retry tooling, and records queue metrics.
-- Horizon metrics snapshot every five minutes, and database failed-job records older than seven days are pruned daily.
-- Saved LLM API keys are write-only from the browser's perspective; settings pages expose only a masked preview.
-- Provider connection tests operate only on persisted configuration, use sanitized structured responses, and do not write normal LLM call diagnostics.
+---
 
-## Multi-round Training Flow
+## 技术栈
 
-### Routes
+| 类别 | 技术 |
+|------|------|
+| 后端语言 | PHP 8.5 |
+| 框架 | Laravel 13 |
+| 前后端桥接 | Inertia Laravel v3 |
+| 前端框架 | Vue 3 |
+| CSS 框架 | Tailwind CSS v4 |
+| 认证 | Laravel Fortify |
+| 路由类型生成 | Laravel Wayfinder |
+| 队列管理 | Laravel Horizon v5 |
+| 测试框架 | Pest 4 |
+| 本地运行环境 | Laravel Sail / MySQL |
+| 测试数据库 | SQLite in-memory |
+
+修改 Laravel 生态代码前，必须使用 Laravel Boost 文档搜索，详见 `AGENTS.md`。
+
+---
+
+## 项目决策（持久规则）
+
+### 数据与标识
+
+- 应用数据使用 Laravel 原生 ULID，而非自增 ID
+- 对话轮次存储为独立的 `training_rounds` 记录，不使用单个 JSON 字段
+
+### 路由与前端
+
+- 匿名训练页面不使用后台 `AppLayout`
+- 后台路由当前仅使用 `auth` 和 `verified` 边界，没有角色或权限模型
+- Vue 路由调用使用 Wayfinder 导入，路径为 `@/actions` 或 `@/routes`
+
+### LLM 集成
+
+- LLM 提供商保持可配置，不得硬编码为单一厂商
+- LLM API Key 使用加密字段类型，绝不完整展示
+- LLM 诊断仅存储：提供商、模型、状态、延迟、token 计数和脱敏错误分类
+- 提示词、学员回复、API Key 和原始模型输出不得写入诊断日志
+- 目标、轮次和报告生成均为队列驱动，在数据库事务提交后分发
+- 配置缺失、传输错误或结构化输出验证失败时，确定性本地生成器作为兜底方案
+- 已保存的 LLM API Key 对浏览器只写不读；设置页面仅暴露脱敏预览
+- 提供商连接测试仅基于已持久化的配置运行，使用脱敏的结构化响应，不写入常规 LLM 调用诊断
+
+### 训练会话
+
+- 每个会话创建时快照 `max_rounds`，后续设置变更不影响已有会话
+- 一轮对话仅在角色扮演回复和教练反馈都成功持久化后才计数
+- 紧急安全内容立即停止角色扮演，不消耗轮次
+- 处理中状态在 `TRAINING_PROCESSING_TIMEOUT` 后过期（默认 120 秒）
+
+### Horizon 运维
+
+- Horizon Worker 是长生命周期进程，每次部署后必须通过 `php artisan horizon:terminate` 终止
+- Laravel Horizon 监控 Redis 支持的 `training` 队列，暴露认证的失败任务重试工具并记录队列指标
+- Horizon 指标每五分钟快照一次，超过七天的数据库失败任务记录每天清理
+
+---
+
+## 多轮训练流程
+
+### 路由
 
 - `GET /training`
 - `POST /training/sessions`
@@ -126,33 +169,33 @@ Use Laravel Boost documentation search before Laravel ecosystem code changes, as
 - `POST /training/sessions/{trainingSession}/stop`
 - `POST /training/sessions/{trainingSession}/retry`
 
-### Session States
+### 会话状态
 
-Interactive:
+**交互中：**
 
-- `selecting_concern`
-- `selecting_goal`
-- `training`
+- `selecting_concern` — 选择关心中
+- `selecting_goal` — 选择目标中
+- `training` — 训练中
 
-Processing:
+**处理中：**
 
-- `generating_goals`
-- `round_processing`
-- `report_processing`
+- `generating_goals` — 生成目标中
+- `round_processing` — 轮次处理中
+- `report_processing` — 报告生成中
 
-Terminal:
+**终止：**
 
-- `completed`
-- `failed`
-- `safety_hold`
+- `completed` — 已完成
+- `failed` — 失败
+- `safety_hold` — 安全暂停
 
-### End Reasons
+### 结束原因
 
-- `user_stopped`
-- `round_limit`
-- `safety_hold`
+- `user_stopped` — 用户主动停止
+- `round_limit` — 达到轮次上限
+- `safety_hold` — 安全暂停
 
-### Key Backend Files
+### 后端关键文件
 
 - `app/Models/TrainingSession.php`
 - `app/Models/TrainingRound.php`
@@ -172,32 +215,36 @@ Terminal:
 - `app/Services/Training/TrainingConversationPromptBuilder.php`
 - `app/Services/Training/TrainingSafetyClassifier.php`
 
-### Key Frontend Files
+### 前端关键文件
 
 - `resources/js/pages/training/Index.vue`
 - `resources/js/pages/training/Show.vue`
 
-### Prompt Versions
+### Prompt 版本
 
-- Goal generation: `dorm-goals-v1`
-- Roleplay and round feedback: `dorm-roleplay-v1`
-- Final report: `dorm-report-v1`
+- 目标生成：`dorm-goals-v1`
+- 角色扮演和轮次反馈：`dorm-roleplay-v1`
+- 最终报告：`dorm-report-v1`
 
-## Stale Processing Recovery
+---
 
-`app/Actions/Training/RecoverStaleTrainingSession.php` runs when a learner views or polls a session.
+## 过期处理恢复
 
-- Stale `generating_goals` becomes `failed` with a retry option.
-- Stale `report_processing` becomes `failed` with a retry option.
-- Stale `round_processing` marks the processing round as failed and returns the session to `training`.
-- `POST /training/sessions/{trainingSession}/retry` only redispatches valid failed goal or report work.
-- Failed or retried rounds do not consume the round limit.
+`app/Actions/Training/RecoverStaleTrainingSession.php` 在学员查看或轮询会话时运行。
 
-## Queue Monitoring and Failed Jobs
+- 过期的 `generating_goals` 变为 `failed`，提供重试选项
+- 过期的 `report_processing` 变为 `failed`，提供重试选项
+- 过期的 `round_processing` 将处理中轮次标记为失败，将会话恢复为 `training`
+- `POST /training/sessions/{trainingSession}/retry` 仅重新分发有效的失败目标或报告任务
+- 失败或重试的轮次不消耗轮次配额
 
-Horizon manages the Redis-backed `training` queue.
+---
 
-Key files:
+## 队列监控与失败任务
+
+Horizon 管理 Redis 支持的 `training` 队列。
+
+关键文件：
 
 - `config/horizon.php`
 - `config/queue.php`
@@ -207,37 +254,39 @@ Key files:
 - `routes/console.php`
 - `tests/Feature/HorizonAccessTest.php`
 
-Behavior:
+行为：
 
-- `GET /queue-monitor` is an authenticated, verified application shortcut to `/horizon`.
-- Inertia requests use `Inertia::location()` so navigation performs a full browser load into Horizon's non-Inertia dashboard.
-- Horizon routes themselves use `web`, `auth`, and `verified` middleware plus the `viewHorizon` gate.
-- The `training` supervisor uses Redis, automatic balancing, two attempts, a 60-second worker timeout, and backoff delays of 1 and 5 seconds.
-- Production may scale the training supervisor to five processes; local Sail may scale to three.
-- Training jobs retain their own two-attempt, 45-second timeout, and unique-job behavior.
-- Redis `retry_after` remains 90 seconds, safely above the Horizon timeout.
-- `horizon:snapshot` runs every five minutes.
-- `queue:prune-failed --hours=168` runs daily without overlapping.
-- The Sail `horizon` service waits for healthy MySQL and Redis services and restarts unless stopped.
-- A historical failed database-queue job from before the Redis migration remains present and was intentionally not retried or deleted automatically.
+- `GET /queue-monitor` 是已认证、已验证的应用级跳转，目标为 `/horizon`
+- Inertia 使用 `Inertia::location()` 实现全浏览器加载，进入 Horizon 的非 Inertia 仪表盘
+- Horizon 路由本身使用 `web`、`auth`、`verified` 中间件，外加 `viewHorizon` Gate
+- `training` Supervisor 使用 Redis、自动均衡、2 次重试、60 秒 Worker 超时，退避延迟为 1 秒和 5 秒
+- 生产环境可将 training Supervisor 扩展至 5 个进程；本地 Sail 可扩展至 3 个
+- 训练任务保持独立的 2 次重试、45 秒超时和唯一任务行为
+- Redis `retry_after` 保持 90 秒，安全高于 Horizon 超时
+- `horizon:snapshot` 每五分钟运行一次
+- `queue:prune-failed --hours=168` 每天运行，防止重叠
+- Sail `horizon` 服务等待 MySQL 和 Redis 健康后启动，除非手动停止否则自动重启
+- Redis 迁移前的一个历史数据库队列失败任务仍然存在，有意未进行自动重试或删除
 
-Operational commands:
+运维命令：
 
 ```bash
 ./vendor/bin/sail artisan horizon:status
 ./vendor/bin/sail artisan queue:failed
-./vendor/bin/sail artisan horizon:forget <failed-job-id>
+./vendor/bin/sail artisan horizon:forget <失败任务ID>
 ./vendor/bin/sail exec horizon php artisan horizon:terminate
 ```
 
-## Training Settings
+---
 
-Routes:
+## 训练设置
+
+路由：
 
 - `GET /training-settings`
 - `PATCH /training-settings`
 
-Key files:
+关键文件：
 
 - `app/Http/Controllers/TrainingSettingController.php`
 - `app/Http/Requests/UpdateTrainingSettingRequest.php`
@@ -245,27 +294,29 @@ Key files:
 - `resources/js/pages/training-settings/Edit.vue`
 - `config/training.php`
 
-Behavior:
+行为：
 
-- Authenticated, verified users configure a default maximum round count from 1 to 20.
-- The default is 5 rounds.
-- Each new session copies the current value into `training_sessions.max_rounds`.
+- 已认证、已验证用户可配置默认最大轮数（范围 1 至 20）
+- 默认值为 5 轮
+- 每个新会话将当前值复制到 `training_sessions.max_rounds`
 
-## LLM Integration
+---
 
-- OpenAI, Gemini, Qwen, DeepSeek, Doubao, and custom providers use OpenAI-compatible Chat Completions.
-- Anthropic uses the Messages API.
-- Structured outputs are schema-validated separately for goals, rounds, and reports.
-- Invalid output or provider failure falls back to the deterministic local conversation generator.
-- LLM call logging remains privacy-safe.
+## LLM 集成
 
-### Provider Connection Testing
+- OpenAI、Gemini、Qwen、DeepSeek、Doubao 及自定义提供商使用 OpenAI 兼容的 Chat Completions
+- Anthropic 使用 Messages API
+- 结构化输出针对目标、轮次和报告分别进行 Schema 验证
+- 无效输出或提供商失败时回退到确定性本地对话生成器
+- LLM 调用日志保持隐私安全
 
-Route:
+### 提供商连接测试
+
+路由：
 
 - `POST /llm-providers/{llmProvider}/test-connection`
 
-Key files:
+关键文件：
 
 - `app/Actions/Llm/TestLlmProviderConnection.php`
 - `app/Data/Llm/LlmConnectionTestResult.php`
@@ -273,55 +324,96 @@ Key files:
 - `resources/js/pages/llm-providers/Index.vue`
 - `tests/Feature/LlmProviderSettingsTest.php`
 
-Behavior:
+行为：
 
-- The route is inside the existing `auth` and `verified` group and has a `throttle:10,1` middleware.
-- The test rejects missing saved API keys, Base URLs, or models before sending an upstream request.
-- The health check sends a fixed `Reply with OK only.` request through the existing `LlmClientManager`.
-- Configuration errors return HTTP 400. Sanitized provider or transport failures return HTTP 502.
-- Failure categories include authentication failure, missing endpoint or model, rate limiting, provider outage, connection failure, and invalid response.
-- The frontend blocks testing while provider edits are unsaved and tells the user to save first.
-- The API key input intentionally remains empty after save. Its placeholder displays the masked saved-key preview, while the adjacent badge reports only whether a key is saved.
+- 路由位于现有 `auth` 和 `verified` 组内，带有 `throttle:10,1` 中间件
+- 测试在发送上游请求前会拒绝缺少已保存 API Key、Base URL 或模型的请求
+- 健康检查通过现有 `LlmClientManager` 发送固定的 `Reply with OK only.` 请求
+- 配置错误返回 HTTP 400。脱敏后的提供商或传输失败返回 HTTP 502
+- 失败分类包括：认证失败、端点或模型缺失、限流、提供商故障、连接失败和无效响应
+- 提供商编辑未保存时，前端阻止测试并提示用户先保存
+- API Key 输入框在保存后刻意保持为空。其占位符显示已保存密钥的脱敏预览，旁边的徽章仅报告是否已保存密钥
 
-## Backend Management
+---
 
-Routes:
+## 后台管理
+
+路由：
 
 - `GET /admin/training-sessions`
 - `GET /admin/training-sessions/{trainingSession}`
 - `GET /admin/prompt-evaluations`
 - `GET /admin/prompt-evaluations/{promptTestCase}`
 
-The backend list supports status, scenario, and ID-prefix filters. The detail page shows:
+后台列表支持按状态、场景和 ID 前缀筛选。详情页展示：
 
-- Scenario, concern, and selected goal
-- Completed and maximum rounds
-- Full learner and roommate-role conversation
-- Per-round coach scores and feedback
-- Final report
-- Privacy-safe LLM call diagnostics
+- 场景、关切和已选目标
+- 已完成和最大轮数
+- 完整学员和室友角色对话
+- 每轮教练评分和反馈
+- 最终报告
+- 隐私安全的 LLM 调用诊断
 
-The dashboard uses the current multi-round status set for processing counts and labels.
+仪表盘使用当前多轮状态集来展示处理中的计数和标签。
 
-### Prompt Evaluation Admin Key Files
+---
 
-- `app/Http/Controllers/Admin/PromptEvaluationController.php`
-- `app/Http/Requests/Admin/IndexPromptEvaluationRequest.php`
-- `resources/js/pages/admin/prompt-evaluations/Index.vue`
-- `resources/js/pages/admin/prompt-evaluations/Show.vue`
-- `resources/js/routes/admin/prompt-evaluations/index.ts`（Wayfinder 自动生成）
+## Prompt 工程化
 
-## Database Changes
+Prompt 质量评估已添加，用于系统化测试不同类别（正常、攻击性、危机、模糊、操控性、情绪化）和 Prompt 类型（目标生成、对话轮次、报告生成）的 Prompt 输出。
+
+### 关键文件
+
+- `app/Models/PromptTestCase.php` — 测试案例模型，包含类别、Prompt 类型、输入数据和期望行为
+- `app/Models/PromptEvaluationRun.php` — 每次运行的评估记录，包含通过/失败状态、耗时和验证结果
+- `app/Console/Commands/PromptEvaluateCommand.php` — 批量评估的 Artisan 命令
+- `database/seeders/PromptTestCaseSeeder.php` — 29 个初始测试案例，覆盖所有类别和 Prompt 类型
+- `tests/Feature/PromptEvaluateCommandTest.php` — 6 个命令级测试
+- `tests/Feature/Models/PromptTestCaseTest.php` — 4 个模型测试
+- `tests/Feature/Models/PromptEvaluationRunTest.php` — 2 个模型测试
+
+### 使用方式
+
+```bash
+# 使用假数据生成器评估所有活跃测试案例（基线）
+sail artisan prompt:evaluate
+
+# 按类型筛选
+sail artisan prompt:evaluate --type=round
+
+# 仅回归案例
+sail artisan prompt:evaluate --regression
+
+# 稳定性测试：每个案例运行 5 次
+sail artisan prompt:evaluate --repeat=5 --type=round --output=json
+
+# JSON 输出用于 CI
+sail artisan prompt:evaluate --output=json > evaluation-report.json
+```
+
+### 架构
+
+- 默认评估使用确定性 `FakeTrainingConversationGenerator` 作为零成本基线
+- `--live` 标志切换为真实 LLM 评估（需要配置提供商）
+- 危机/安全类测试案例直接调用 `TrainingSafetyClassifier` 而非生成器
+- 每次运行记录 `prompt_version`、`provider`、`model`、`duration_ms`、完整 `output` 和 `validation_results`
+- `--repeat=N` 支持每个案例的稳定性测试，对同一输入运行 N 次后可分析分数方差
+
+---
+
+## 数据库变更
 
 - `database/migrations/2026_06_19_110336_create_training_rounds_table.php`
 - `database/migrations/2026_06_19_110336_create_training_settings_table.php`
 - `database/migrations/2026_06_19_110337_add_multi_round_fields_to_training_sessions_table.php`
 
-The full migration set was verified successfully with SQLite.
+迁移已通过 SQLite 完整验证。
 
-## Tests
+---
 
-Important test files:
+## 测试
+
+重要测试文件：
 
 - `tests/Feature/TrainingFlowTest.php`
 - `tests/Feature/MultiRoundTrainingFlowTest.php`
@@ -330,46 +422,48 @@ Important test files:
 - `tests/Feature/AdminTrainingSessionTest.php`
 - `tests/Feature/DashboardTest.php`
 - `tests/Feature/HorizonAccessTest.php`
-- Existing authentication and settings tests remain relevant.
+- 已有认证和设置测试仍有效
 
-Latest verification:
+最新验证结果：
 
-- Pest: 78 passed, 4 skipped, 373 assertions
-- Laravel Pint passed
-- ESLint passed
-- Production frontend build passed（sail npm run build，8.51s，3180 模块）
-- Known Rolldown `INVALID_ANNOTATION` warnings still originate from `node_modules/reka-ui/node_modules/@vueuse/core`
+- Pest：78 通过，4 跳过，373 断言
+- Laravel Pint：通过
+- ESLint：通过
+- 前端生产构建：通过（sail npm run build，8.51s，3180 模块）
+- 已知 Rolldown `INVALID_ANNOTATION` 警告仍源自 `node_modules/reka-ui/node_modules/@vueuse/core`
 - Wayfinder 路由类型已通过 Sail 生成
 
-`composer audit` currently reports three pre-existing medium-severity advisories in Guzzle packages. They were not changed as part of the Horizon feature.
+`composer audit` 当前报告 3 个 Guzzle 包的中危安全公告（非本次变更引入）。
 
-## Local Runtime Notes
+---
 
-The `.env` uses Sail-style MySQL host names:
+## 本地运行说明
+
+`.env` 使用 Sail 风格的 MySQL 主机名：
 
 - `DB_HOST=mysql`
 - `DB_DATABASE=laravel`
 - `DB_USERNAME=sail`
 - `DB_PASSWORD=password`
 
-For Sail:
+启动 Sail：
 
 ```bash
 ./vendor/bin/sail up -d
 ./vendor/bin/sail artisan migrate
 ```
 
-The Sail stack starts a dedicated Horizon service automatically. `composer run dev` starts `horizon:listen` for code-aware local queue processing.
+Sail 栈自动启动专用的 Horizon 服务。`composer run dev` 启动 `horizon:listen` 用于代码感知的本地队列处理。
 
-After changing queue code while using Sail:
+在 Sail 中修改队列代码后：
 
 ```bash
 ./vendor/bin/sail exec horizon php artisan horizon:terminate
 ```
 
-For production, supervise `php artisan horizon` and run `php artisan horizon:terminate` during deployment.
+生产环境：使用持久进程管理器运行 `php artisan horizon`，部署时运行 `php artisan horizon:terminate`。
 
-After backend route changes used by Vue:
+Vue 使用的后端路由变更后：
 
 ```bash
 # 必须在 Sail 容器内运行，原生宿主机 PHP 无法连接 DB_HOST=mysql
@@ -387,61 +481,23 @@ sail npm run build
 
 Sail ARM64 容器需要 `@rolldown/binding-linux-arm64-gnu` 原生绑定（已添加）。
 
-## Prompt Engineering
+---
 
-Prompt quality evaluation was added to systematically test prompt outputs across categories (normal, aggressive, crisis, vague, manipulative, emotional) and prompt types (goals, round, report).
+## 建议后续工作
 
-### Key Files
+- 配置生产环境 Horizon 进程监控和告警通知
+- 审查并解决当前 Guzzle 安全公告
+- 添加 LLM 调用指标页面
+- 在将后台数据视为仅管理员可访问之前，添加角色或权限授权
+- ~~添加心理学或学生事务审核的 Prompt 评估用例~~（已完成：29 个案例）
+- ~~添加后台 Prompt 评估管理页面~~（已完成：列表 + 详情页，只读）
+- 添加过期会话、轮次和 LLM 调用记录的保留清理
 
-- `app/Models/PromptTestCase.php` — Test case model with categories, prompt types, input data, and expected behaviors
-- `app/Models/PromptEvaluationRun.php` — Per-run evaluation record with pass/fail status, duration, and validation results
-- `app/Console/Commands/PromptEvaluateCommand.php` — Artisan command for batch evaluation
-- `database/seeders/PromptTestCaseSeeder.php` — 29 initial test cases covering all categories and prompt types
-- `tests/Feature/PromptEvaluateCommandTest.php` — 6 command-level tests
-- `tests/Feature/Models/PromptTestCaseTest.php` — 4 model tests
-- `tests/Feature/Models/PromptEvaluationRunTest.php` — 2 model tests
+---
 
-### Usage
+## 新对话检查清单
 
-```bash
-# Evaluate all active test cases using fake generator (baseline)
-sail artisan prompt:evaluate
-
-# Filter by type
-sail artisan prompt:evaluate --type=round
-
-# Regression-only cases
-sail artisan prompt:evaluate --regression
-
-# Stability testing: run each case 5 times
-sail artisan prompt:evaluate --repeat=5 --type=round --output=json
-
-# JSON output for CI
-sail artisan prompt:evaluate --output=json > evaluation-report.json
-```
-
-### Architecture
-
-- Default evaluation uses the deterministic `FakeTrainingConversationGenerator` as a zero-cost baseline.
-- `--live` flag switches to real LLM evaluation (requires configured provider).
-- Crisis/safety test cases invoke `TrainingSafetyClassifier` directly instead of the generator.
-- Each run records `prompt_version`, `provider`, `model`, `duration_ms`, full `output`, and `validation_results`.
-- `--repeat=N` enables per-case stability testing by running the same input N times; score variance can be analyzed across runs.
-
-## Recommended Next Work
-
-- Configure production Horizon process supervision and alert notification destinations.
-- Review and resolve the current Guzzle security advisories in a dedicated dependency update.
-- Add an authenticated provider connection-test action.
-- Add an LLM call metrics page.
-- Add role or permission authorization before treating backend data as administrator-only.
-- ~~Add psychology or student-affairs reviewed prompt evaluation fixtures.~~ (Done: 29 cases seeded)
-- ~~Add a backend admin page for viewing prompt evaluation history and human review.~~ (Done：列表 + 详情页，只读)
-- Add retention cleanup for expired sessions, rounds, and LLM call records.
-
-## New Conversation Checklist
-
-Before editing:
+开始修改前：
 
 ```bash
 git status --short
@@ -449,9 +505,9 @@ git log --oneline -5
 php artisan route:list --except-vendor
 ```
 
-Then read:
+然后阅读：
 
 - `AGENTS.md`
 - `project-context.md`
 
-Treat this file as a handoff summary and confirm the current tree before making decisions.
+将此文件视为交接摘要，在做出决策前确认当前工作树的状态。
