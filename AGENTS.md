@@ -1,10 +1,10 @@
 <project-handoff>
 # Project Handoff
 
-- For project-specific context, read `.codex/project-context.md` before making product or architecture decisions.
-- Treat `.codex/project-context.md` as a handoff summary, not as a source of truth for the current working tree. Always confirm current state with `git status --short`, `git log --oneline -5`, and relevant route/test commands before editing.
-- Keep durable rules in this `AGENTS.md` file. Keep phase summaries, completed modules, known next steps, and handoff notes in `.codex/project-context.md`.
-- After meaningful feature commits, update `.codex/project-context.md` in the same commit or in a follow-up documentation commit so new conversations can resume from the latest project context.
+- For project-specific context, read `project-context.md` before making product or architecture decisions.
+- Treat `project-context.md` as a handoff summary, not as a source of truth for the current working tree. Always confirm current state with `git status --short`, `git log --oneline -5`, and relevant route/test commands before editing.
+- Keep durable rules in this `AGENTS.md` file. Keep phase summaries, completed modules, known next steps, and handoff notes in `project-context.md`.
+- After meaningful feature commits, update `project-context.md` in the same commit or in a follow-up documentation commit so new conversations can resume from the latest project context.
 
 </project-handoff>
 
@@ -56,6 +56,13 @@
 
 - Do not run frontend production builds concurrently with feature tests that render Inertia pages. The build rewrites the Vite manifest and can cause transient missing-asset test failures.
 - After route changes used by Vue, regenerate Wayfinder output before running frontend type checks.
+
+## Sail Environment
+
+- **前端生产构建必须在 Sail 容器内执行：`sail npm run build`。** 宿主机直接运行 `npm run build` 会导致 Wayfinder 插件挂起，因为 PHP 无法解析 `.env` 中的 `DB_HOST=mysql`。
+- Wayfinder 路由生成同样必须在 Sail 容器内运行：`sail artisan wayfinder:generate --with-form --no-interaction`。如果必须在宿主机执行，需要绕过 MySQL 连接：`DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction`。
+- Sail ARM64 容器需要 `@rolldown/binding-linux-arm64-gnu` 原生绑定（已安装至 optionalDependencies）。不要移除该依赖。
+- `composer run dev` 同时启动应用服务器、Horizon listener、Pail 和 Vite；宿主机开发时使用此命令而非独立运行 `npm run dev`。
 
 </project-development-rules>
 

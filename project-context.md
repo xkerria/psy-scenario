@@ -4,6 +4,25 @@ Last updated: 2026-06-20
 Current branch: `prompt-engineering`
 Base commit before this feature: `ed03db5 feat: 增加 LLM 提供商连接测试`
 
+## 本次对话变更摘要
+
+本次对话新增了 Prompt 评估后台管理页面，并将 `.codex/project-context.md` 移至项目根目录 `project-context.md`，以便任何 AI 工具都能直接读取。
+
+### Prompt 评估管理页面
+
+- `GET /admin/prompt-evaluations` — 测试案例列表页，按类别/Prompt 类型筛选，五个统计卡片（总案例、回归案例、通过、失败、错误），分页表格，状态徽章
+- `GET /admin/prompt-evaluations/{promptTestCase}` — 案例详情页，元数据网格、输入/期望行为 JSON 展示、运行历史表格（含验证结果详情）
+- 侧边栏新增「Prompt 评估」导航项（FlaskConical 图标），位于「训练设置」与「队列监控」之间
+- 页面只读，无编辑/删除操作
+
+### 构建环境重要说明
+
+**前端生产构建必须在 Sail 容器内执行：** `sail npm run build`。原因：
+
+1. Wayfinder 插件在构建时运行 `php artisan wayfinder:generate`，原生宿主机的 PHP 无法解析 `.env` 中的 `DB_HOST=mysql`（Sail 容器名），会导致构建永久挂起
+2. Sail 容器是 ARM64 Linux，需要 `@rolldown/binding-linux-arm64-gnu` 原生绑定（已添加至 optionalDependencies）
+3. 如果需要在宿主机运行 Wayfinder，使用 SQLite：`DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction`
+
 ## Project Goal
 
 PsyScenario is a Laravel 13 + Inertia Vue 3 application for AI-assisted psychological communication-skill training.
@@ -270,6 +289,8 @@ Routes:
 
 - `GET /admin/training-sessions`
 - `GET /admin/training-sessions/{trainingSession}`
+- `GET /admin/prompt-evaluations`
+- `GET /admin/prompt-evaluations/{promptTestCase}`
 
 The backend list supports status, scenario, and ID-prefix filters. The detail page shows:
 
@@ -281,6 +302,14 @@ The backend list supports status, scenario, and ID-prefix filters. The detail pa
 - Privacy-safe LLM call diagnostics
 
 The dashboard uses the current multi-round status set for processing counts and labels.
+
+### Prompt Evaluation Admin Key Files
+
+- `app/Http/Controllers/Admin/PromptEvaluationController.php`
+- `app/Http/Requests/Admin/IndexPromptEvaluationRequest.php`
+- `resources/js/pages/admin/prompt-evaluations/Index.vue`
+- `resources/js/pages/admin/prompt-evaluations/Show.vue`
+- `resources/js/routes/admin/prompt-evaluations/index.ts`（Wayfinder 自动生成）
 
 ## Database Changes
 
@@ -305,17 +334,12 @@ Important test files:
 
 Latest verification:
 
-- Pest: 72 passed, 4 skipped, 357 assertions
+- Pest: 78 passed, 4 skipped, 373 assertions
 - Laravel Pint passed
-- PHPStan passed with zero errors
-- Prettier passed
 - ESLint passed
-- Vue TypeScript check passed
-- Production frontend build passed
-- `git diff --check` passed
+- Production frontend build passed（sail npm run build，8.51s，3180 模块）
 - Known Rolldown `INVALID_ANNOTATION` warnings still originate from `node_modules/reka-ui/node_modules/@vueuse/core`
-- Horizon was started in Sail and reported `Horizon is running`.
-- Unauthenticated HTTP requests to `/horizon` and `/queue-monitor` redirect to login.
+- Wayfinder 路由类型已通过 Sail 生成
 
 `composer audit` currently reports three pre-existing medium-severity advisories in Guzzle packages. They were not changed as part of the Horizon feature.
 
@@ -348,14 +372,20 @@ For production, supervise `php artisan horizon` and run `php artisan horizon:ter
 After backend route changes used by Vue:
 
 ```bash
-php artisan wayfinder:generate --with-form --no-interaction
-```
-
-If host execution cannot resolve the Sail MySQL hostname:
-
-```bash
+# 必须在 Sail 容器内运行，原生宿主机 PHP 无法连接 DB_HOST=mysql
+sail artisan wayfinder:generate --with-form --no-interaction
+# 或使用 SQLite 绕过：
 DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction
 ```
+
+**前端生产构建必须在 Sail 容器内执行：**
+
+```bash
+sail npm run build
+# 切勿在宿主机直接运行 npm run build，Wayfinder 插件会挂起
+```
+
+Sail ARM64 容器需要 `@rolldown/binding-linux-arm64-gnu` 原生绑定（已添加）。
 
 ## Prompt Engineering
 
@@ -406,7 +436,7 @@ sail artisan prompt:evaluate --output=json > evaluation-report.json
 - Add an LLM call metrics page.
 - Add role or permission authorization before treating backend data as administrator-only.
 - ~~Add psychology or student-affairs reviewed prompt evaluation fixtures.~~ (Done: 29 cases seeded)
-- Add a backend admin page for viewing prompt evaluation history and human review.
+- ~~Add a backend admin page for viewing prompt evaluation history and human review.~~ (Done：列表 + 详情页，只读)
 - Add retention cleanup for expired sessions, rounds, and LLM call records.
 
 ## New Conversation Checklist
@@ -422,6 +452,6 @@ php artisan route:list --except-vendor
 Then read:
 
 - `AGENTS.md`
-- `.codex/project-context.md`
+- `project-context.md`
 
 Treat this file as a handoff summary and confirm the current tree before making decisions.

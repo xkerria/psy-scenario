@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\PromptEvaluationController as AdminPromptEvaluationController;
 use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DefaultLlmProviderController;
@@ -48,6 +49,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.training-sessions.index');
     Route::get('admin/training-sessions/{trainingSession}', [AdminTrainingSessionController::class, 'show'])
         ->name('admin.training-sessions.show');
+
+    Route::get('admin/prompt-evaluations', [AdminPromptEvaluationController::class, 'index'])
+        ->name('admin.prompt-evaluations.index');
+    Route::get('admin/prompt-evaluations/{promptTestCase}', [AdminPromptEvaluationController::class, 'show'])
+        ->name('admin.prompt-evaluations.show');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
     Route::post('llm-providers', [LlmProviderController::class, 'store'])
