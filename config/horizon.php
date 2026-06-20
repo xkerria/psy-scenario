@@ -103,6 +103,7 @@ return [
 
     'waits' => [
         'redis:training' => 30,
+        'redis:evaluations' => 60,
     ],
 
     /*
@@ -217,6 +218,21 @@ return [
             'backoff' => [1, 5],
             'nice' => 0,
         ],
+        'evaluations' => [
+            'connection' => 'redis',
+            'queue' => ['evaluations'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'minProcesses' => 1,
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 2,
+            'timeout' => 60,
+            'backoff' => [1, 5],
+            'nice' => 0,
+        ],
     ],
 
     'environments' => [
@@ -226,16 +242,27 @@ return [
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
+            'evaluations' => [
+                'maxProcesses' => 2,
+                'balanceMaxShift' => 1,
+                'balanceCooldown' => 3,
+            ],
         ],
 
         'local' => [
             'training' => [
                 'maxProcesses' => 3,
             ],
+            'evaluations' => [
+                'maxProcesses' => 1,
+            ],
         ],
 
         '*' => [
             'training' => [
+                'maxProcesses' => 1,
+            ],
+            'evaluations' => [
                 'maxProcesses' => 1,
             ],
         ],

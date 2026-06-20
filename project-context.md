@@ -1,0 +1,219 @@
+# PsyScenario 项目上下文
+
+最后更新：2026-06-20
+当前分支：`prompt-engineering`
+
+## 文档职责
+
+本文件是随工作演进的交接摘要，记录当前状态、已完成模块、验证结果、已知问题和后续工作。
+
+- 稳定规则和开发约束的唯一权威来源是 `AGENTS.md`。
+- 本文件不重复定义 LLM 隐私、队列时序、测试要求、构建方式等规则。
+- 若本文件与 `AGENTS.md` 冲突，规则以 `AGENTS.md` 为准。
+- 若本文件与当前工作树冲突，以 `git status`、路由、数据库结构和测试结果为准。
+
+## 项目目标
+
+PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心理沟通技能训练。
+
+当前产品形态是对话式训练 MVP：匿名学员选择场景和心理关切，AI 生成情境化目标，学员完成有界多轮角色扮演，系统提供每轮教练反馈和最终报告。
+
+## 技术栈快照
+
+| 类别 | 技术 |
+|---|---|
+| 后端 | PHP 8.5、Laravel 13 |
+| 前端 | Inertia Laravel v3、Vue 3、Tailwind CSS v4 |
+| 认证 | Laravel Fortify |
+| 路由类型 | Laravel Wayfinder |
+| 队列 | Redis、Laravel Horizon v5 |
+| 数据库 | 本地 MySQL、测试 SQLite in-memory |
+| 测试 | Pest 4 |
+| 本地环境 | Laravel Sail |
+
+完整包版本以 Laravel Boost `application-info` 和锁文件为准。
+
+## 当前功能快照
+
+### 多轮训练
+
+学员流程：
+
+1. 选择训练场景。
+2. 选择心理关切。
+3. 异步生成沟通目标并选择目标。
+4. 进行多轮角色扮演。
+5. 每轮展示室友回复和独立教练反馈。
+6. 用户主动停止或达到轮次上限后异步生成最终报告。
+
+当前会话状态：
+
+- 交互中：`selecting_concern`、`selecting_goal`、`training`
+- 处理中：`generating_goals`、`round_processing`、`report_processing`
+- 终止：`completed`、`failed`、`safety_hold`
+
+轮次存储在独立的 `training_rounds` 记录中。处理中状态具备过期恢复，失败目标或报告可重试，失败轮次会将会话恢复为可交互状态。
+
+### 队列与 Horizon
+
+- 训练目标、轮次和报告任务使用 Redis `training` 队列。
+- Prompt 评估案例使用独立 Redis `evaluations` 队列。
+- Horizon 提供队列监控、失败任务详情和重试工具。
+- 仪表盘通过现有 `auth`、`verified` 和 `viewHorizon` Gate 保护。
+- Sail 包含专用 Horizon 服务。
+
+### LLM 提供商
+
+- 支持 OpenAI 兼容协议和 Anthropic Messages API。
+- 后台可管理提供商、模型和默认提供商。
+- 已保存配置可执行限流的连接测试。
+- 生成失败或结构化输出无效时使用确定性本地生成器兜底。
+
+### Prompt 模板与版本工作流
+
+Prompt 模板已从硬编码日常配置迁移到数据库 `prompt_templates`：
+
+- 类型为 `goals`、`round`、`report`。
+- 数据库激活模板优先；`TrainingConversationPromptBuilder::FALLBACKS` 仅作灾难回退。
+- 编辑保存会自动创建下一修订草稿，不覆盖历史版本。
+- `user_prompt_template` 必须包含 `{context}`。
+- 草稿可运行本地结构基线或真实 LLM 评估。
+- 真实 LLM 评估完整通过后可激活，同类型只保留一个激活版本。
+- 模板可归档、恢复或在满足安全条件时永久删除。
+- 未被训练引用、没有后续版本且没有运行中评估的草稿可以删除；若存在已完成评估历史，会同步清理评估批次和运行记录。
+
+后台路由：
+
+- `GET /admin/prompt-templates`
+- `GET /admin/prompt-templates/{promptTemplate}`
+- `PATCH /admin/prompt-templates/{promptTemplate}`
+- `POST /admin/prompt-templates/{promptTemplate}/evaluations`
+- `POST /admin/prompt-templates/{promptTemplate}/activate`
+- `POST /admin/prompt-templates/{promptTemplate}/archive`
+- `POST /admin/prompt-templates/{promptTemplate}/restore`
+- `DELETE /admin/prompt-templates/{promptTemplate}`
+
+### Prompt 评估
+
+- 29 个初始案例覆盖正常、攻击性、危机、模糊、操控性和情绪化输入。
+- 类型覆盖目标生成、对话轮次和报告生成。
+- 支持 Fake 基线、真实 LLM、类型筛选、回归案例和重复运行。
+- 评估运行记录 Prompt 版本、提供商、模型、耗时、输出和验证结果。
+- `prompt_evaluation_batches` 记录版本绑定的批次模式、范围、进度和结果统计。
+- 后台评估页支持按模板版本筛选并查看最近批次。
+- 真实 LLM 模式若回退到本地生成器，运行会记为 `error`。
+
+命令入口：
+
+```bash
+sail artisan prompt:evaluate
+sail artisan prompt:evaluate --type=round
+sail artisan prompt:evaluate --regression
+sail artisan prompt:evaluate --repeat=5 --type=round --output=json
+sail artisan prompt:evaluate --live --type=round
+```
+
+### 后台管理
+
+当前后台包含：
+
+- Dashboard
+- 训练会话列表和详情
+- LLM Providers
+- 训练设置
+- Prompt 模板
+- Prompt 评估
+- Horizon 队列监控
+
+后台当前只有 `auth` 和 `verified` 边界，尚未实现角色或管理员权限模型。
+
+## 当前实现关键文件
+
+### 训练
+
+- `app/Models/TrainingSession.php`
+- `app/Models/TrainingRound.php`
+- `app/Actions/Training/RecoverStaleTrainingSession.php`
+- `app/Jobs/GenerateTrainingGoals.php`
+- `app/Jobs/GenerateTrainingRound.php`
+- `app/Jobs/GenerateTrainingReport.php`
+- `app/Services/Training/LlmTrainingConversationGenerator.php`
+- `app/Services/Training/FakeTrainingConversationGenerator.php`
+- `app/Services/Training/TrainingConversationPromptBuilder.php`
+- `resources/js/pages/training/Index.vue`
+- `resources/js/pages/training/Show.vue`
+
+### Prompt 工程化
+
+- `app/Models/PromptTemplate.php`
+- `app/Models/PromptTestCase.php`
+- `app/Models/PromptEvaluationBatch.php`
+- `app/Models/PromptEvaluationRun.php`
+- `app/Console/Commands/PromptEvaluateCommand.php`
+- `app/Jobs/RunPromptEvaluationCase.php`
+- `app/Http/Controllers/Admin/PromptTemplateController.php`
+- `app/Http/Controllers/Admin/PromptEvaluationController.php`
+- `resources/js/pages/admin/prompt-templates/Index.vue`
+- `resources/js/pages/admin/prompt-templates/Edit.vue`
+- `resources/js/pages/admin/prompt-evaluations/Index.vue`
+- `resources/js/pages/admin/prompt-evaluations/Show.vue`
+
+### 队列与设置
+
+- `config/horizon.php`
+- `config/queue.php`
+- `app/Providers/HorizonServiceProvider.php`
+- `app/Http/Controllers/QueueMonitorController.php`
+- `compose.yaml`
+
+## 本阶段数据库变更
+
+- `2026_06_19_110336_create_training_rounds_table.php`
+- `2026_06_19_110336_create_training_settings_table.php`
+- `2026_06_19_110337_add_multi_round_fields_to_training_sessions_table.php`
+- `2026_06_20_032501_create_prompt_test_cases_table.php`
+- `2026_06_20_032514_create_prompt_evaluation_runs_table.php`
+- `2026_06_20_074433_create_prompt_templates_table.php`
+- `2026_06_20_083220_add_versioning_to_prompt_templates_table.php`
+- `2026_06_20_083220_create_prompt_evaluation_batches_table.php`
+- `2026_06_20_083220_link_prompt_evaluation_runs_to_templates_and_batches.php`
+- `2026_06_20_085656_add_archived_at_to_prompt_templates_table.php`
+
+迁移已在 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
+
+## 最新验证结果
+
+- Pest：104 通过，4 跳过，563 断言
+- Laravel Pint：通过
+- TypeScript：通过
+- ESLint：通过
+- Sail 前端生产构建：通过
+- Wayfinder 路由类型：已重新生成
+- Horizon：代码更新后已终止并由容器重新拉起
+
+已知构建警告：Rolldown 的 `INVALID_ANNOTATION` 来自 `node_modules/reka-ui/node_modules/@vueuse/core`。
+
+## 已知问题与后续工作
+
+- 配置生产环境 Horizon 进程监控和告警。
+- 审查并处理当前 Guzzle 安全公告。
+- 添加 LLM 调用指标页面。
+- 在将后台数据视为仅管理员可访问之前，实现角色或权限模型。
+- 添加过期训练会话、轮次、评估和 LLM 调用记录的保留清理。
+
+## 新对话交接步骤
+
+先确认当前工作树：
+
+```bash
+git status --short
+git log --oneline -5
+php artisan route:list --except-vendor
+```
+
+然后阅读：
+
+- `AGENTS.md`：规则与约束
+- `PROJECT-CONTEXT.md`：当前状态与后续工作
+
+不要仅依据本文件判断当前实现是否存在或验证是否仍通过。

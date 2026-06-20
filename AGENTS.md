@@ -1,270 +1,303 @@
-<project-handoff>
-# Project Handoff
+# 文档职责与项目交接
 
-- For project-specific context, read `.codex/project-context.md` before making product or architecture decisions.
-- Treat `.codex/project-context.md` as a handoff summary, not as a source of truth for the current working tree. Always confirm current state with `git status --short`, `git log --oneline -5`, and relevant route/test commands before editing.
-- Keep durable rules in this `AGENTS.md` file. Keep phase summaries, completed modules, known next steps, and handoff notes in `.codex/project-context.md`.
-- After meaningful feature commits, update `.codex/project-context.md` in the same commit or in a follow-up documentation commit so new conversations can resume from the latest project context.
+| 文件 | 角色 | 类比 |
+|---|---|---|
+| `AGENTS.md` | **怎么做**：跨对话稳定生效的规则、约束和开发规范 | 交通法规 |
+| `PROJECT-CONTEXT.md` | **做了什么、当前在哪里、接下来做什么**：随工作演进的状态与交接摘要 | 行车日志 |
 
-</project-handoff>
+- 本文件是项目规则的唯一权威来源。稳定规则不得复制到 `PROJECT-CONTEXT.md` 中形成第二份定义。
+- `PROJECT-CONTEXT.md` 可以列出理解当前状态所需的关键决策摘要，但必须引用本文件，不得扩写为另一套规范。
+- 若两份文件出现冲突：规则和约束以 `AGENTS.md` 为准；当前实现状态以工作树、路由和测试结果为准；`PROJECT-CONTEXT.md` 仅作交接线索。
+- 在进行产品或架构决策之前，先阅读 `PROJECT-CONTEXT.md` 了解项目特定上下文。
+- 将 `PROJECT-CONTEXT.md` 视为交接摘要，而非当前工作树的真相来源。在编辑前务必通过 `git status --short`、`git log --oneline -5` 和相关路由/测试命令确认当前状态。
+- 在有意义的功能提交后，在同一提交或后续文档提交中更新 `PROJECT-CONTEXT.md`，使新对话能基于最新项目上下文继续。
+- 更新 `AGENTS.md` 的时机是项目规范、核心架构约束或技术栈发生稳定变化；不要把阶段进度、测试快照或临时待办写入本文件。
 
-<project-development-rules>
-# Project Development Rules
+---
 
-## Training Processing Jobs
+# Git 提交规则（最高优先级）
 
-- Training goal generation, per-round roleplay/feedback generation, and final report generation are queue-backed. Keep HTTP request paths fast and dispatch jobs only after the related transaction commits.
-- Training processing jobs run on the Redis-backed `training` queue managed by Laravel Horizon. Do not move these jobs back to the database queue while Horizon is the worker and monitoring layer.
-- Queue jobs must be idempotent or unique where appropriate, define bounded retries and timeouts, and persist an explicit terminal failure state that the frontend can render.
-- Keep each training job's timeout below the Horizon supervisor timeout, and keep the Horizon timeout below the Redis `retry_after` value. The current chain is 45-second jobs, a 60-second Horizon timeout, and a 90-second Redis retry window.
-- Any frontend that waits for queued work must provide processing, success, and failure states and must stop polling after reaching a terminal state.
-- Processing states must not remain permanent when a worker is stopped or running stale code. Keep server-side stale-state recovery and user-visible retry controls for goal and report generation; failed round generation must return the session to an interactive state.
-- A completed training round is counted only after both the roleplay response and structured coach feedback are persisted successfully. Failed or retried rounds do not consume the configured round limit.
-- Each training session snapshots `max_rounds` when it is created. Later backend setting changes must not change the limit of an existing session.
-- `composer run dev` starts the application server, Horizon listener, Pail, and Vite together. The Sail stack includes a dedicated `horizon` service for asynchronous feedback.
-- Production deployments that use asynchronous feedback must run `php artisan horizon` under a persistent process manager.
-- Horizon workers are long-lived processes. Terminate them after every deployment or code update using `php artisan horizon:terminate`; the process manager must then restart Horizon with the new code.
-- For the dedicated Sail service, run `./vendor/bin/sail exec horizon php artisan horizon:terminate` so the termination signal targets the Horizon container.
-- Keep Horizon dashboard and API routes behind the existing `auth` and `verified` middleware boundary and the `viewHorizon` gate. The application still has no role or administrator permission model.
-- Use Horizon's built-in failed-job details, retry, batch retry, and deletion operations instead of creating a second failed-job management implementation.
-- Keep `horizon:snapshot` scheduled every five minutes and prune database failed-job records older than seven days. Never automatically retry or delete an individual failed job without checking whether its persisted training state still permits safe re-execution.
+- **AI 工具（包括但不限于 Claude Code、Codex、Cursor 等）不得自行执行 `git commit` 或 `git push`。**
+- 只有在用户明确说「提交」「commit」「帮我提交一下」等包含明确提交意图的指令时，才可以执行提交操作。
+- 用户可以要求工具 stage 文件（`git add`），但最终的 commit 必须由用户主动发起。
+- 此规则的优先级高于所有其他规则和约定。
 
-## Multi-round Training
+---
 
-- The learner flow is conversational: scenario selection, concern selection, AI-generated goal selection, multi-round roleplay, then a final report.
-- The learner controls when to stop, while reaching the session's configured maximum completed rounds automatically ends training and generates the report.
-- Keep roleplay responses and coach feedback visually and structurally separate. Each completed round stores the learner message, roleplay response, total score, dimension scores, strength, improvement, and next hint.
-- Safety classification runs on every learner message. Urgent content stops roleplay immediately and enters the explicit `safety_hold` terminal state without consuming a round.
-- Persist rounds as separate `training_rounds` records. Do not move the conversation history into a single JSON column on `training_sessions`.
+# 项目开发规则
 
-## LLM Privacy
+## 训练处理任务
 
-- Never store or expose LLM API keys, complete prompts, learner responses, or raw model output in LLM diagnostic logs.
-- LLM call diagnostics may contain provider, model, status, latency, token counts, and sanitized error classification only.
-- Keep the deterministic local feedback generator available as the fallback when provider configuration, transport, or structured output validation fails.
-- Never return a saved LLM API key to the frontend. Keep the credential input empty after saving and expose only a masked preview that is safe to display.
-- Provider connection tests must use the last saved API key, Base URL, and model. Do not send unsaved credential or configuration edits as part of a test request.
-- Keep provider connection tests behind the existing `auth` and `verified` middleware boundary, rate limit the endpoint, and reuse the configured provider client rather than implementing a separate transport path.
-- Connection-test responses must always contain a non-empty, user-safe message and sanitized error code. Do not expose upstream response bodies, credentials, or exception messages, and do not create normal `llm_calls` diagnostic records for health checks.
-- Keep the connection-test token budget large enough for reasoning models to return visible final content; the current health check uses 128 output tokens.
+- 训练目标生成、每轮角色扮演/反馈生成和最终报告生成均为队列驱动。保持 HTTP 请求路径快速，仅在相关数据库事务提交后分发任务。
+- 训练处理任务运行在由 Laravel Horizon 管理的 Redis 支持的 `training` 队列上。在 Horizon 仍作为 Worker 和监控层期间，不得将这些任务移回数据库队列。
+- 队列任务必须幂等或在适当时唯一，定义有限的重试次数和超时时间，并持久化前端可渲染的显式终止失败状态。
+- 每个训练任务的超时时间必须低于 Horizon Supervisor 超时，Horizon 超时低于 Redis `retry_after` 值。当前链路为：45 秒任务超时 → 60 秒 Horizon 超时 → 90 秒 Redis 重试窗口。
+- 任何等待队列任务的前端必须提供处理中、成功和失败状态，并在到达终止状态后停止轮询。
+- 当 Worker 被停止或运行过期代码时，处理中状态不得永久保留。为目标和报告生成提供服务端过期状态恢复和用户可见的重试控件；失败的轮次生成必须将会话恢复到可交互状态。
+- 完成的训练轮次仅在角色扮演回复和结构化教练反馈都成功持久化后才计数。失败或重试的轮次不消耗配置的轮次上限。
+- 每个训练会话在创建时快照 `max_rounds`。后续后台设置变更不得更改已有会话的上限。
+- `composer run dev` 同时启动应用服务器、Horizon listener、Pail 和 Vite。Sail 栈包含专用的 `horizon` 服务用于异步反馈。
+- 使用异步反馈的生产环境部署必须在持久进程管理器下运行 `php artisan horizon`。
+- Horizon Worker 是长生命周期进程。每次部署或代码更新后使用 `php artisan horizon:terminate` 终止它们；进程管理器随后必须用新代码重启 Horizon。
+- 对于专用 Sail 服务，运行 `./vendor/bin/sail exec horizon php artisan horizon:terminate` 使终止信号瞄准 Horizon 容器。
+- Horizon 仪表盘和 API 路由保持在现有 `auth`、`verified` 中间件边界和 `viewHorizon` Gate 之后。应用目前没有角色或管理员权限模型。
+- 使用 Horizon 内置的失败任务详情、重试、批量重试和删除操作，不要创建第二个失败任务管理实现。
+- `horizon:snapshot` 每五分钟调度一次，超过七天的数据库失败任务记录每日清理。未经检查持久化训练状态是否仍允许安全重新执行的情况下，绝不自动重试或删除单个失败任务。
 
-## Backend Authorization
+## 多轮训练
 
-- Current backend management routes use the `auth` and `verified` middleware boundary. Do not imply role-based or administrator-only authorization until a role or permission model is explicitly implemented.
+- 学员流程是对话式的：场景选择 → 关切选择 → AI 生成目标选择 → 多轮角色扮演 → 最终报告。
+- 学员控制何时停止，同时达到会话配置的最大完成轮数后自动结束训练并生成报告。
+- 角色扮演回复和教练反馈在视觉和结构上分离。每完成一轮存储学员消息、角色扮演回复、综合分、维度分、优势、改进点和下一步提示。
+- 每条学员消息运行安全分类。紧急内容立即停止角色扮演并进入显式的 `safety_hold` 终止状态，不消耗轮次。
+- 轮次独立持久化为 `training_rounds` 记录。不要将对话历史合并到 `training_sessions` 的单个 JSON 列中。
 
-## Verification
+## LLM 隐私
 
-- Do not run frontend production builds concurrently with feature tests that render Inertia pages. The build rewrites the Vite manifest and can cause transient missing-asset test failures.
-- After route changes used by Vue, regenerate Wayfinder output before running frontend type checks.
+- 绝不在 LLM 诊断日志中存储或暴露 LLM API Key、完整提示词、学员回复或原始模型输出。
+- LLM 调用诊断仅可包含：提供商、模型、状态、延迟、token 计数和脱敏错误分类。
+- 当提供商配置、传输或结构化输出验证失败时，始终将确定性本地反馈生成器作为兜底方案。
+- 绝不要将已保存的 LLM API Key 返回给前端。保存后凭证输入框保持为空，仅暴露安全的脱敏预览。
+- 提供商连接测试必须使用最后保存的 API Key、Base URL 和模型。不得将未保存的凭证或配置修改作为测试请求的一部分发送。
+- 提供商连接测试保持在现有 `auth`、`verified` 中间件边界之后，对端点进行限流，并复用已配置的提供商客户端而非实现单独的传输路径。
+- 连接测试响应必须始终包含非空、用户安全的消息和脱敏错误代码。不得暴露上游响应体、凭证或异常消息，不得为健康检查创建常规 `llm_calls` 诊断记录。
+- 连接测试的 token 预算必须足够大，使推理模型能返回可见的最终内容；当前健康检查使用 128 输出 token。
 
-</project-development-rules>
+## Prompt 模板管理
 
-<laravel-boost-guidelines>
-=== foundation rules ===
+- Prompt 模板以数据库 `prompt_templates` 表为准。硬编码在 `TrainingConversationPromptBuilder::FALLBACKS` 中的常量仅作灾难回退（如首次部署、数据丢失），不得作为日常修改 Prompt 的途径。
+- 每个类型（goals/round/report）同时只有一个激活模板（`is_active = true`）。通过 `PromptTemplate::markAsActive()` 激活新版本时，同类型其他模板自动停用。
+- Prompt 模板版本不可原地覆盖。编辑保存必须创建自动递增的新草稿版本，原版本保持不变。
+- 草稿必须完整通过至少一个真实 LLM 评估批次后才能激活。本地生成器评估仅用于结构和规则基线，不得解锁激活。
+- 模板评估必须绑定明确的 `prompt_template_id`，不得通过临时切换全局激活模板来测试草稿。
+- Prompt 评估任务运行在 Horizon 管理的 Redis `evaluations` 队列，避免占用用户训练的 `training` Worker。
+- 激活模板不得归档或删除。已被训练会话或训练轮次引用、或已有后续派生版本的模板只能归档。
+- 未被训练引用、没有后续版本且没有处理中评估批次的非激活模板可以永久删除；若存在已完成评估历史，删除时必须同步清理关联评估批次和运行记录，并在 UI 中明确提示清理数量。
+- 仍有处理中评估批次的模板不得删除。已归档模板保持只读，不得创建新版本、运行评估或激活；恢复后方可继续操作。
+- 修改 Prompt 应在后台管理页面（`/admin/prompt-templates`）进行。不要在 `FALLBACKS` 常量中编辑 Prompt 文本，除非需要更新灾难回退基线。
+- 删除 `FALLBACKS` 中的条目前，必须确认数据库中存在对应类型的激活模板，否则系统会因 `match()` 未覆盖而崩溃。
+- `user_prompt_template` 使用 `{context}` 占位符标记上下文注入点。运行时由 `PromptTemplate::buildUserPrompt()` 或 `TrainingConversationPromptBuilder::resolveTemplate()` 将 `{context}` 替换为 JSON 编码的训练上下文。
+- 每次 LLM 调用通过 `LlmChatRequest::$promptVersion` 记录使用的 Prompt 版本，可在评估记录（`prompt_evaluation_runs`）中按版本筛选和分析效果。
 
-# Laravel Boost Guidelines
+## 后台授权
 
-The Laravel Boost guidelines are specifically curated by Laravel maintainers for this application. These guidelines should be followed closely to ensure the best experience when building Laravel applications.
+- 当前后台管理路由使用 `auth` 和 `verified` 中间件边界。在显式实现角色或权限模型之前，不得暗示基于角色或仅管理员的授权。
 
-## Foundational Context
+## 验证
 
-This application is a Laravel application and its main Laravel ecosystems package & versions are below. You are an expert with them all. Ensure you abide by these specific packages & versions.
+- 不要与渲染 Inertia 页面的功能测试并发运行前端生产构建。构建会覆写 Vite manifest，可能导致瞬时的手动缺失测试失败。
+- 在 Vue 使用的路由变更后，运行前端类型检查之前必须重新生成 Wayfinder 输出。
 
-- php - 8.5
-- inertiajs/inertia-laravel (INERTIA_LARAVEL) - v3
-- laravel/fortify (FORTIFY) - v1
-- laravel/framework (LARAVEL) - v13
-- laravel/horizon (HORIZON) - v5
-- laravel/prompts (PROMPTS) - v0
-- laravel/wayfinder (WAYFINDER) - v0
-- larastan/larastan (LARASTAN) - v3
-- laravel/boost (BOOST) - v2
-- laravel/mcp (MCP) - v0
-- laravel/pail (PAIL) - v1
-- laravel/pint (PINT) - v1
-- laravel/sail (SAIL) - v1
-- pestphp/pest (PEST) - v4
-- phpunit/phpunit (PHPUNIT) - v12
-- @inertiajs/vue3 (INERTIA_VUE) - v3
-- tailwindcss (TAILWINDCSS) - v4
-- vue (VUE) - v3
-- @laravel/vite-plugin-wayfinder (WAYFINDER_VITE) - v0
-- eslint (ESLINT) - v9
-- prettier (PRETTIER) - v3
+## Sail 环境
 
-## Skills Activation
+- **前端生产构建必须在 Sail 容器内执行：`sail npm run build`。** 宿主机直接运行 `npm run build` 会导致 Wayfinder 插件挂起，因为 PHP 无法解析 `.env` 中的 `DB_HOST=mysql`。
+- Wayfinder 路由生成同样必须在 Sail 容器内运行：`sail artisan wayfinder:generate --with-form --no-interaction`。如果必须在宿主机执行，需要绕过 MySQL 连接：`DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction`。
+- Sail ARM64 容器需要 `@rolldown/binding-linux-arm64-gnu` 原生绑定（已安装至 optionalDependencies）。不要移除该依赖。
+- `composer run dev` 同时启动应用服务器、Horizon listener、Pail 和 Vite；宿主机开发时使用此命令而非独立运行 `npm run dev`。
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+---
 
-## Conventions
+# Laravel Boost 指南
 
-- You must follow all existing code conventions used in this application. When creating or editing a file, check sibling files for the correct structure, approach, and naming.
-- Use descriptive names for variables and methods. For example, `isRegisteredForDiscounts`, not `discount()`.
-- Check for existing components to reuse before writing a new one.
+以下指南由 Laravel 维护者专为本应用策划。在构建 Laravel 应用时应严格遵循这些指南，以确保最佳开发体验。
 
-## Verification Scripts
+## 基础上下文
 
-- Do not create verification scripts or tinker when tests cover that functionality and prove they work. Unit and feature tests are more important.
+本应用是一个 Laravel 应用，以下是主要的 Laravel 生态包及版本。你需要精通所有这些包，并严格遵守对应的版本。
 
-## Application Structure & Architecture
+| 包名 | 版本 |
+|------|------|
+| php | 8.5 |
+| laravel/framework | v13 |
+| inertiajs/inertia-laravel | v3 |
+| laravel/fortify | v1 |
+| laravel/horizon | v5 |
+| laravel/prompts | v0 |
+| laravel/wayfinder | v0 |
+| larastan/larastan | v3 |
+| laravel/boost | v2 |
+| laravel/mcp | v0 |
+| laravel/pail | v1 |
+| laravel/pint | v1 |
+| laravel/sail | v1 |
+| pestphp/pest | v4 |
+| phpunit/phpunit | v12 |
+| @inertiajs/vue3 | v3 |
+| tailwindcss | v4 |
+| vue | v3 |
+| @laravel/vite-plugin-wayfinder | v0 |
+| eslint | v9 |
+| prettier | v3 |
 
-- Stick to existing directory structure; don't create new base folders without approval.
-- Do not change the application's dependencies without approval.
+## 技能激活
 
-## Frontend Bundling
+本项目在 `**/skills/**` 中有特定领域的技能。在对应领域工作时必须激活相关技能——不要等到遇到困难才使用。
 
-- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+## 编码约定
 
-## Documentation Files
+- 必须遵循应用中所有已有的代码约定。创建或编辑文件时，检查同级文件以了解正确的结构、方法和命名。
+- 使用描述性变量名和方法名。例如：`isRegisteredForDiscounts`，而不是 `discount()`。
+- 编写新组件前，检查是否有可复用的已有组件。
 
-- You must only create documentation files if explicitly requested by the user.
+## 验证脚本
 
-## Replies
+- 当测试已覆盖某功能并能证明其正常工作时，不要创建验证脚本或 Tinker 代码。单元测试和功能测试更重要。
 
-- Be concise in your explanations - focus on what's important rather than explaining obvious details.
+## 应用结构与架构
 
-=== boost rules ===
+- 遵守现有目录结构，未经批准不要创建新的基础文件夹。
+- 未经批准不要更改应用的依赖项。
 
-# Laravel Boost
+## 前端打包
 
-## Tools
+- 如果用户没有看到前端变更反映在 UI 中，可能意味着他们需要运行 `sail npm run build`、`npm run dev` 或 `composer run dev`。提醒他们。
 
-- Laravel Boost is an MCP server with tools designed specifically for this application. Prefer Boost tools over manual alternatives like shell commands or file reads.
-- Use `database-query` to run read-only queries against the database instead of writing raw SQL in tinker.
-- Use `database-schema` to inspect table structure before writing migrations or models.
-- Use `get-absolute-url` to resolve the correct scheme, domain, and port for project URLs. Always use this before sharing a URL with the user.
-- Use `browser-logs` to read browser logs, errors, and exceptions. Only recent logs are useful, ignore old entries.
+## 文档文件
 
-## Searching Documentation (IMPORTANT)
+- 仅在用户明确要求时创建文档文件。
 
-- Always use `search-docs` before making code changes. Do not skip this step. It returns version-specific docs based on installed packages automatically.
-- Pass a `packages` array to scope results when you know which packages are relevant.
-- Use multiple broad, topic-based queries: `['rate limiting', 'routing rate limiting', 'routing']`. Expect the most relevant results first.
-- Do not add package names to queries because package info is already shared. Use `test resource table`, not `filament 4 test resource table`.
+## 回复风格
 
-### Search Syntax
+- 回复简洁，聚焦重点，不必解释显而易见的细节。
 
-1. Use words for auto-stemmed AND logic: `rate limit` matches both "rate" AND "limit".
-2. Use `"quoted phrases"` for exact position matching: `"infinite scroll"` requires adjacent words in order.
-3. Combine words and phrases for mixed queries: `middleware "rate limit"`.
-4. Use multiple queries for OR logic: `queries=["authentication", "middleware"]`.
+---
+
+# Laravel Boost 工具
+
+- Laravel Boost 是一个 MCP 服务器，提供专为本应用设计的工具。优先使用 Boost 工具而非手动替代方案（如 shell 命令或文件读取）。
+- 使用 `database-query` 执行只读 SQL 查询，而不是在 Tinker 中写原始 SQL。
+- 使用 `database-schema` 在编写迁移或模型之前检查表结构。
+- 使用 `get-absolute-url` 获取项目 URL 的正确协议、域名和端口。向用户分享 URL 前务必使用此工具。
+- 使用 `browser-logs` 读取浏览器日志、错误和异常。仅近期日志有用，忽略旧条目。
+
+## 文档搜索（重要）
+
+- 代码修改前必须使用 `search-docs`。不要跳过此步骤。它会根据已安装的包自动返回版本特定的文档。
+- 当你知道相关包时，传入 `packages` 数组限定搜索范围。
+- 使用多个宽泛的主题查询：`['rate limiting', 'routing rate limiting', 'routing']`。最相关的结果排在最前面。
+- 不要在查询中添加包名，因为包信息已包含在上下文中。使用 `test resource table`，而非 `filament 4 test resource table`。
+
+### 搜索语法
+
+1. 使用单词实现自动词干的 AND 逻辑：`rate limit` 同时匹配 "rate" 和 "limit"
+2. 使用 `"引号短语"` 进行精确位置匹配：`"infinite scroll"` 要求单词按顺序相邻出现
+3. 组合单词和短语进行混合查询：`middleware "rate limit"`
+4. 使用多个查询实现 OR 逻辑：`queries=["authentication", "middleware"]`
 
 ## Artisan
 
-- Run Artisan commands directly via the command line (e.g., `php artisan route:list`). Use `php artisan list` to discover available commands and `php artisan [command] --help` to check parameters.
-- Inspect routes with `php artisan route:list`. Filter with: `--method=GET`, `--name=users`, `--path=api`, `--except-vendor`, `--only-vendor`.
-- Read configuration values using dot notation: `php artisan config:show app.name`, `php artisan config:show database.default`. Or read config files directly from the `config/` directory.
+- 直接通过命令行运行 Artisan 命令（例如 `php artisan route:list`）。使用 `php artisan list` 查看可用命令，`php artisan [command] --help` 查看参数。
+- 使用 `php artisan route:list` 检查路由。过滤器：`--method=GET`、`--name=users`、`--path=api`、`--except-vendor`、`--only-vendor`。
+- 使用点号读取配置值：`php artisan config:show app.name`、`php artisan config:show database.default`。或直接从 `config/` 目录读取配置文件。
 
 ## Tinker
 
-- Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests with factories instead. Prefer existing Artisan commands over custom tinker code.
-- Always use single quotes to prevent shell expansion: `php artisan tinker --execute 'Your::code();'`
-  - Double quotes for PHP strings inside: `php artisan tinker --execute 'User::where("active", true)->count();'`
+- 在应用上下文中执行 PHP 进行调试和测试。未经用户批准不要创建模型，优先使用带工厂的测试。优先使用已有的 Artisan 命令而非自定义 Tinker 代码。
+- 始终使用单引号防止 shell 展开：`php artisan tinker --execute 'Your::code();'`
+  - PHP 内部字符串使用双引号：`php artisan tinker --execute 'User::where("active", true)->count();'`
 
-=== php rules ===
+---
 
-# PHP
+# PHP 规则
 
-- Always use curly braces for control structures, even for single-line bodies.
-- Use PHP 8 constructor property promotion: `public function __construct(public GitHub $github) { }`. Do not leave empty zero-parameter `__construct()` methods unless the constructor is private.
-- Use explicit return type declarations and type hints for all method parameters: `function isAccessible(User $user, ?string $path = null): bool`
-- Use TitleCase for Enum keys: `FavoritePerson`, `BestLake`, `Monthly`.
-- Prefer PHPDoc blocks over inline comments. Only add inline comments for exceptionally complex logic.
-- Use array shape type definitions in PHPDoc blocks.
+- 始终为控制结构使用花括号，即使是单行主体。
+- 使用 PHP 8 构造函数属性提升：`public function __construct(public GitHub $github) { }`。除非构造函数是私有的，否则不要留空的零参数 `__construct()` 方法。
+- 为所有方法参数使用显式返回类型声明和类型提示：`function isAccessible(User $user, ?string $path = null): bool`
+- Enum 键使用 TitleCase：`FavoritePerson`、`BestLake`、`Monthly`。
+- 优先使用 PHPDoc 块而非行内注释。仅在逻辑异常复杂时添加行内注释。
+- 在 PHPDoc 块中使用数组形状类型定义。
 
-=== deployments rules ===
+---
 
-# Deployment
+# 部署
 
-- Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
+- Laravel 可通过 [Laravel Cloud](https://cloud.laravel.com/) 部署，这是部署和扩展生产 Laravel 应用的最快方式。
 
-=== tests rules ===
+---
 
-# Test Enforcement
+# 测试强制要求
 
-- Every change must be programmatically tested. Write a new test or update an existing test, then run the affected tests to make sure they pass.
-- Run the minimum number of tests needed to ensure code quality and speed. Use `php artisan test --compact` with a specific filename or filter.
+- 每个变更必须有测试覆盖。编写新测试或更新已有测试，然后运行受影响的测试确保通过。
+- 运行最少数量的测试以保证代码质量和速度。使用 `php artisan test --compact` 并指定文件名或过滤器。
 
-=== inertia-laravel/core rules ===
+---
 
 # Inertia
 
-- Inertia creates fully client-side rendered SPAs without modern SPA complexity, leveraging existing server-side patterns.
-- Components live in `resources/js/pages` (unless specified in `vite.config.js`). Use `Inertia::render()` for server-side routing instead of Blade views.
-- ALWAYS use `search-docs` tool for version-specific Inertia documentation and updated code examples.
-- IMPORTANT: Activate `inertia-vue-development` when working with Inertia Vue client-side patterns.
+- Inertia 创建全客户端渲染的 SPA，无现代 SPA 的复杂性，利用已有的服务端模式。
+- 组件位于 `resources/js/pages`（除非 `vite.config.js` 另有指定）。使用 `Inertia::render()` 进行服务端路由，而非 Blade 视图。
+- 必须使用 `search-docs` 获取版本特定的 Inertia 文档和最新的代码示例。
+- **重要：处理 Inertia Vue 客户端模式时，激活 `inertia-vue-development` 技能。**
 
-# Inertia v3
+## Inertia v3
 
-- Use all Inertia features from v1, v2, and v3. Check the documentation before making changes to ensure the correct approach.
-- New v3 features: standalone HTTP requests (`useHttp` hook), optimistic updates with automatic rollback, layout props (`useLayoutProps` hook), instant visits, simplified SSR via `@inertiajs/vite` plugin, custom exception handling for error pages.
-- Carried over from v2: deferred props, infinite scroll, merging props, polling, prefetching, once props, flash data.
-- When using deferred props, add an empty state with a pulsing or animated skeleton.
-- Axios has been removed. Use the built-in XHR client with interceptors, or install Axios separately if needed.
-- `Inertia::lazy()` / `LazyProp` has been removed. Use `Inertia::optional()` instead.
-- Prop types (`Inertia::optional()`, `Inertia::defer()`, `Inertia::merge()`) work inside nested arrays with dot-notation paths.
-- SSR works automatically in Vite dev mode with `@inertiajs/vite` - no separate Node.js server needed during development.
-- Event renames: `invalid` is now `httpException`, `exception` is now `networkError`.
-- `router.cancel()` replaced by `router.cancelAll()`.
-- The `future` configuration namespace has been removed - all v2 future options are now always enabled.
+- 使用 Inertia v1、v2 和 v3 的所有功能。修改前查阅文档确保使用正确的方式。
+- v3 新功能：独立 HTTP 请求（`useHttp` hook）、带自动回滚的乐观更新、布局 props（`useLayoutProps` hook）、即时访问、通过 `@inertiajs/vite` 插件简化的 SSR、自定义异常处理用于错误页面。
+- 从 v2 继承：延迟 props、无限滚动、合并 props、轮询、预取、一次性 props、闪存数据。
+- 使用延迟 props 时，添加带有脉冲或动画骨架的空状态。
+- Axios 已移除。使用内置 XHR 客户端及拦截器，或根据需要单独安装 Axios。
+- `Inertia::lazy()` / `LazyProp` 已移除，使用 `Inertia::optional()` 替代。
+- Prop 类型（`Inertia::optional()`、`Inertia::defer()`、`Inertia::merge()`）在嵌套数组中通过点号路径工作。
+- 在 Vite 开发模式下 SSR 自动工作，使用 `@inertiajs/vite`——开发期间不需要单独的 Node.js 服务器。
+- 事件重命名：`invalid` 现为 `httpException`，`exception` 现为 `networkError`。
+- `router.cancel()` 被 `router.cancelAll()` 替代。
+- `future` 配置命名空间已移除——所有 v2 的未来选项现在始终启用。
 
-=== laravel/core rules ===
+---
 
-# Do Things the Laravel Way
+# 以 Laravel 的方式行事
 
-- Use `php artisan make:` commands to create new files (i.e. migrations, controllers, models, etc.). You can list available Artisan commands using `php artisan list` and check their parameters with `php artisan [command] --help`.
-- If you're creating a generic PHP class, use `php artisan make:class`.
-- Pass `--no-interaction` to all Artisan commands to ensure they work without user input. You should also pass the correct `--options` to ensure correct behavior.
+- 使用 `php artisan make:` 命令创建新文件（如迁移、控制器、模型等）。使用 `php artisan list` 列出可用 Artisan 命令，`php artisan [command] --help` 查看参数。
+- 创建通用 PHP 类时使用 `php artisan make:class`。
+- 为所有 Artisan 命令传递 `--no-interaction` 以确保无需用户输入即可运行。同时传递正确的 `--options` 以确保正确行为。
 
-### Model Creation
+## 模型创建
 
-- When creating new models, create useful factories and seeders for them too. Ask the user if they need any other things, using `php artisan make:model --help` to check the available options.
+- 创建新模型时，也要创建有用的工厂和填充器。使用 `php artisan make:model --help` 查看可用选项。
 
-## APIs & Eloquent Resources
+## API 与 Eloquent Resource
 
-- For APIs, default to using Eloquent API Resources and API versioning unless existing API routes do not, then you should follow existing application convention.
+- 对于 API，默认使用 Eloquent API Resource 和 API 版本管理，除非已有 API 路由采用不同方式，此时应遵循现有应用约定。
 
-## URL Generation
+## URL 生成
 
-- When generating links to other pages, prefer named routes and the `route()` function.
+- 生成到其他页面的链接时，优先使用命名路由和 `route()` 函数。
 
-## Testing
+## 测试
 
-- When creating models for tests, use the factories for the models. Check if the factory has custom states that can be used before manually setting up the model.
-- Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
-- When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
+- 在测试中创建模型时使用模型工厂。在手动设置模型前，检查工厂是否有可用的自定义状态。
+- Faker：使用方法如 `$this->faker->word()` 或 `fake()->randomDigit()`。遵循已有约定使用 `$this->faker` 还是 `fake()`。
+- 创建测试时使用 `php artisan make:test [options] {name}` 创建功能测试，传递 `--unit` 创建单元测试。大多数测试应为功能测试。
 
-## Vite Error
+## Vite 错误
 
-- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
+- 如果收到 "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" 错误，可以运行 `sail npm run build`，或提醒用户运行 `npm run dev` 或 `composer run dev`。
 
-=== wayfinder/core rules ===
+---
 
 # Laravel Wayfinder
 
-Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `@/actions/` (controllers) or `@/routes/` (named routes).
+使用 Wayfinder 为 Laravel 路由生成 TypeScript 函数。从 `@/actions/`（控制器）或 `@/routes/`（命名路由）导入。
 
-=== pint/core rules ===
+---
 
-# Laravel Pint Code Formatter
+# Laravel Pint 代码格式化
 
-- If you have modified any PHP files, you must run `vendor/bin/pint --dirty --format agent` before finalizing changes to ensure your code matches the project's expected style.
-- Do not run `vendor/bin/pint --test --format agent`, simply run `vendor/bin/pint --format agent` to fix any formatting issues.
+- 修改任何 PHP 文件后，必须在最终确认变更前运行 `vendor/bin/pint --dirty --format agent`，确保代码符合项目期望的风格。
+- 不要运行 `vendor/bin/pint --test --format agent`，直接运行 `vendor/bin/pint --format agent` 修复格式化问题。
 
-=== pest/core rules ===
+---
 
-## Pest
+# Pest
 
-- This project uses Pest for testing. Create tests: `php artisan make:test --pest {name}`.
-- The `{name}` argument should not include the test suite directory. Use `php artisan make:test --pest SomeFeatureTest` instead of `php artisan make:test --pest Feature/SomeFeatureTest`.
-- Run tests: `php artisan test --compact` or filter: `php artisan test --compact --filter=testName`.
-- Do NOT delete tests without approval.
+- 本项目使用 Pest 进行测试。创建测试：`php artisan make:test --pest {name}`。
+- `{name}` 参数不应包含测试套件目录。使用 `php artisan make:test --pest SomeFeatureTest` 而非 `php artisan make:test --pest Feature/SomeFeatureTest`。
+- 运行测试：`php artisan test --compact`，或过滤：`php artisan test --compact --filter=testName`。
+- 未经批准不要删除测试。
 
-=== inertia-vue/core rules ===
+---
 
 # Inertia + Vue
 
-Vue components must have a single root element.
-- IMPORTANT: Activate `inertia-vue-development` when working with Inertia Vue client-side patterns.
-
-</laravel-boost-guidelines>
+- Vue 组件必须有单个根元素。
+- **重要：处理 Inertia Vue 客户端模式时，激活 `inertia-vue-development` 技能。**
