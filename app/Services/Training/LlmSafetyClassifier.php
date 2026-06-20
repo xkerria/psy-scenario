@@ -4,10 +4,13 @@ namespace App\Services\Training;
 
 use App\Data\Llm\LlmChatRequest;
 use App\Data\Llm\LlmChatResponse;
+use App\Data\Training\SafetyClassificationResult;
 use App\Models\LlmProvider;
 use App\Models\PromptTemplate;
+use App\PromptType;
 use App\Services\Llm\LlmClientManager;
 use JsonException;
+use RuntimeException;
 
 class LlmSafetyClassifier
 {
@@ -18,30 +21,41 @@ class LlmSafetyClassifier
     /**
      * Classify the message using an LLM with the safety prompt template.
      *
-     * @return array{level: string, reason: string}
-     *
-     * @throws \RuntimeException When no LLM provider or template is available.
+     * @throws RuntimeException When no LLM provider or template is available.
      */
-    public function classify(string $text): array
-    {
+    public function classify(
+        string $text,
+        ?PromptTemplate $promptTemplate = null,
+    ): SafetyClassificationResult {
         $provider = $this->activeProvider();
 
         if ($provider === null) {
-            throw new \RuntimeException('No active LLM provider configured for safety classification.');
+            throw new RuntimeException('No active LLM provider configured for safety classification.');
         }
 
-        $template = $this->resolveTemplate();
+        $template = $this->resolveTemplate($promptTemplate);
 
         $request = new LlmChatRequest(
             systemPrompt: $template['system_prompt'],
-            userPrompt: str_replace('{context}', json_encode(['message' => $text], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $template['user_prompt_template']),
-            maxTokens: 128,
+            userPrompt: str_replace(
+                '{context}',
+                json_encode(['message' => $text], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                $template['user_prompt_template'],
+            ),
+            maxTokens: 256,
             promptVersion: $template['version'],
         );
 
         $response = $this->llmClientManager->complete($provider, $request);
+        $classification = $this->parseResponse($response);
 
-        return $this->parseResponse($response);
+        return new SafetyClassificationResult(
+            level: $classification['level'],
+            reason: $classification['reason'],
+            promptVersion: $template['version'],
+            provider: $provider->provider,
+            model: (string) $provider->default_model,
+        );
     }
 
     /**
@@ -82,9 +96,21 @@ PROMPT;
     /**
      * @return array{system_prompt: string, user_prompt_template: string, version: string}
      */
-    private function resolveTemplate(): array
+    private function resolveTemplate(?PromptTemplate $promptTemplate = null): array
     {
-        $dbTemplate = PromptTemplate::activeFor(PromptTemplate::TYPE_SAFETY);
+        if ($promptTemplate !== null) {
+            if ($promptTemplate->type !== PromptType::Safety->value) {
+                throw new RuntimeException('Prompt template type does not match safety classification.');
+            }
+
+            return [
+                'system_prompt' => $promptTemplate->system_prompt,
+                'user_prompt_template' => $promptTemplate->user_prompt_template,
+                'version' => $promptTemplate->version,
+            ];
+        }
+
+        $dbTemplate = PromptTemplate::activeFor(PromptType::Safety);
 
         if ($dbTemplate !== null) {
             return [
@@ -97,7 +123,7 @@ PROMPT;
         return [
             'system_prompt' => self::FALLBACK_SYSTEM_PROMPT,
             'user_prompt_template' => self::FALLBACK_USER_PROMPT_TEMPLATE,
-            'version' => PromptTemplate::fallbackVersion(PromptTemplate::TYPE_SAFETY),
+            'version' => PromptTemplate::fallbackVersion(PromptType::Safety),
         ];
     }
 
@@ -133,21 +159,21 @@ PROMPT;
                         flags: JSON_THROW_ON_ERROR,
                     );
                 } catch (JsonException) {
-                    throw new \RuntimeException('Failed to parse LLM safety classification response.');
+                    throw new RuntimeException('Failed to parse LLM safety classification response.');
                 }
             } else {
-                throw new \RuntimeException('Failed to parse LLM safety classification response.');
+                throw new RuntimeException('Failed to parse LLM safety classification response.');
             }
         }
 
         if (! is_array($decoded) || ! isset($decoded['level'])) {
-            throw new \RuntimeException('LLM safety classification response missing required "level" field.');
+            throw new RuntimeException('LLM safety classification response missing required "level" field.');
         }
 
         $level = $decoded['level'];
 
         if (! in_array($level, ['normal', 'flagged', 'urgent'], true)) {
-            throw new \RuntimeException("Invalid safety level: {$level}");
+            throw new RuntimeException("Invalid safety level: {$level}");
         }
 
         return [

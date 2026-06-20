@@ -92,12 +92,12 @@ class SafetyKeyword extends Model
                 ->get(['pattern', 'level']);
 
             return [
-                self::LEVEL_URGENT => $keywords->where('level', self::LEVEL_URGENT)
-                    ->pluck('pattern')
-                    ->all(),
-                self::LEVEL_FLAGGED => $keywords->where('level', self::LEVEL_FLAGGED)
-                    ->pluck('pattern')
-                    ->all(),
+                self::LEVEL_URGENT => array_values($keywords->where('level', self::LEVEL_URGENT)
+                    ->map(fn (self $keyword): string => $keyword->pattern)
+                    ->all()),
+                self::LEVEL_FLAGGED => array_values($keywords->where('level', self::LEVEL_FLAGGED)
+                    ->map(fn (self $keyword): string => $keyword->pattern)
+                    ->all()),
             ];
         });
     }

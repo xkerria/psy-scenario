@@ -8,6 +8,7 @@ use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
 use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
+use App\PromptType;
 use Illuminate\Database\Eloquent\Builder;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,10 +21,10 @@ class PromptEvaluationController extends Controller
 
         $promptTemplateId = $validated['prompt_template_id'] ?? null;
         $selectedTemplate = $promptTemplateId !== null
-            ? PromptTemplate::query()->findOrFail($promptTemplateId)
+            ? PromptTemplate::query()->whereKey($promptTemplateId)->firstOrFail()
             : null;
 
-        $cases = PromptTestCase::query()
+        $caseQuery = PromptTestCase::query()
             ->with(['evaluationRuns' => fn ($query) => $query
                 ->when(
                     $promptTemplateId,
@@ -38,11 +39,13 @@ class PromptEvaluationController extends Controller
             ->when(
                 $validated['prompt_type'] ?? null,
                 fn (Builder $query, string $promptType): Builder => $query->where('prompt_type', $promptType),
-            )
-            ->when(
-                $selectedTemplate,
-                fn (Builder $query, PromptTemplate $template): Builder => $query->where('prompt_type', $template->type),
-            )
+            );
+
+        if ($selectedTemplate !== null) {
+            $caseQuery->where('prompt_type', $selectedTemplate->type);
+        }
+
+        $cases = $caseQuery
             ->latest()
             ->paginate(20)
             ->withQueryString()
@@ -175,11 +178,7 @@ class PromptEvaluationController extends Controller
      */
     private function typeOptions(): array
     {
-        return [
-            PromptTestCase::TYPE_GOALS => '目标生成',
-            PromptTestCase::TYPE_ROUND => '对话轮次',
-            PromptTestCase::TYPE_REPORT => '报告生成',
-        ];
+        return PromptType::options();
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Data\Training\SafetyClassificationResult;
 use App\Models\SafetyKeyword;
 use App\Services\Training\LlmSafetyClassifier;
 use App\Services\Training\TrainingSafetyClassifier;
@@ -209,7 +210,13 @@ function mockClassifier(string $level): TrainingSafetyClassifier
 {
     $llmMock = Mockery::mock(LlmSafetyClassifier::class);
     $llmMock->shouldReceive('classify')
-        ->andReturn(['level' => $level, 'reason' => 'test mock']);
+        ->andReturn(new SafetyClassificationResult(
+            level: $level,
+            reason: 'test mock',
+            promptVersion: 'safety-test',
+            provider: 'test',
+            model: 'test',
+        ));
 
     return new TrainingSafetyClassifier($llmMock);
 }

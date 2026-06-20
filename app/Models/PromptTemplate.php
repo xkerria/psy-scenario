@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\PromptType;
 use Database\Factories\PromptTemplateFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -12,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
 
 /**
  * @property string $id
@@ -32,27 +32,6 @@ class PromptTemplate extends Model
 
     use HasUlids;
 
-    public const TYPE_GOALS = 'goals';
-
-    public const TYPE_ROUND = 'round';
-
-    public const TYPE_REPORT = 'report';
-
-    public const TYPE_SAFETY = 'safety';
-
-    public const TYPE_SAFETY_SEED = 'safety_seed';
-
-    /**
-     * @var list<string>
-     */
-    public const TYPES = [
-        self::TYPE_GOALS,
-        self::TYPE_ROUND,
-        self::TYPE_REPORT,
-        self::TYPE_SAFETY,
-        self::TYPE_SAFETY_SEED,
-    ];
-
     /**
      * @var list<string>
      */
@@ -70,10 +49,10 @@ class PromptTemplate extends Model
     /**
      * Get the active template for a given type.
      */
-    public static function activeFor(string $type): ?self
+    public static function activeFor(PromptType $type): ?self
     {
         return static::query()
-            ->where('type', $type)
+            ->where('type', $type->value)
             ->where('is_active', true)
             ->whereNull('archived_at')
             ->first();
@@ -82,7 +61,7 @@ class PromptTemplate extends Model
     /**
      * Get the active version string for a given type, falling back to hardcoded defaults.
      */
-    public static function activeVersion(string $type): string
+    public static function activeVersion(PromptType $type): string
     {
         $template = static::activeFor($type);
 
@@ -96,16 +75,9 @@ class PromptTemplate extends Model
     /**
      * Get the hardcoded fallback version for a given type.
      */
-    public static function fallbackVersion(string $type): string
+    public static function fallbackVersion(PromptType $type): string
     {
-        return match ($type) {
-            self::TYPE_GOALS => 'dorm-goals-v1',
-            self::TYPE_ROUND => 'dorm-roleplay-v1',
-            self::TYPE_REPORT => 'dorm-report-v1',
-            self::TYPE_SAFETY => 'safety-v1',
-            self::TYPE_SAFETY_SEED => 'safety-seed-v1',
-            default => throw new InvalidArgumentException("Unknown prompt template type: {$type}"),
-        };
+        return $type->fallbackVersion();
     }
 
     /**
@@ -122,7 +94,7 @@ class PromptTemplate extends Model
             $nextRevision = ((int) $templates->max('revision')) + 1;
 
             return self::query()->create([
-                'version' => self::versionFor($this->type, $nextRevision),
+                'version' => self::versionFor(PromptType::from($this->type), $nextRevision),
                 'type' => $this->type,
                 'revision' => $nextRevision,
                 'source_template_id' => $this->id,
@@ -133,16 +105,9 @@ class PromptTemplate extends Model
         }, attempts: 3);
     }
 
-    public static function versionFor(string $type, int $revision): string
+    public static function versionFor(PromptType $type, int $revision): string
     {
-        $prefix = match ($type) {
-            self::TYPE_GOALS => 'dorm-goals',
-            self::TYPE_ROUND => 'dorm-roleplay',
-            self::TYPE_REPORT => 'dorm-report',
-            self::TYPE_SAFETY => 'safety',
-            self::TYPE_SAFETY_SEED => 'safety-seed',
-            default => throw new InvalidArgumentException("Unknown prompt template type: {$type}"),
-        };
+        $prefix = $type->versionPrefix();
 
         return "{$prefix}-v{$revision}";
     }
@@ -151,7 +116,7 @@ class PromptTemplate extends Model
     {
         $nextRevision = ((int) self::query()->where('type', $this->type)->max('revision')) + 1;
 
-        return self::versionFor($this->type, $nextRevision);
+        return self::versionFor(PromptType::from($this->type), $nextRevision);
     }
 
     /**

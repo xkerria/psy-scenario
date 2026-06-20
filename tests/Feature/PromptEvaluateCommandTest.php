@@ -4,6 +4,7 @@ use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
 use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
+use App\PromptType;
 
 beforeEach(function () {
     PromptEvaluationRun::query()->delete();
@@ -13,7 +14,7 @@ beforeEach(function () {
 test('command runs and creates evaluation records', function () {
     PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => [
             'scenario_slug' => 'late-night-gaming',
             'scenario_title' => '室友半夜打游戏',
@@ -42,7 +43,7 @@ test('command runs and creates evaluation records', function () {
 test('command filters by type', function () {
     PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => ['scenario_slug' => 'test', 'scenario_title' => 'Test', 'situation_prompt' => '...', 'concern' => 'test'],
         'expected_behaviors' => ['values_are_distinct' => true],
         'is_regression' => false,
@@ -50,7 +51,7 @@ test('command filters by type', function () {
     ]);
     PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_ROUND,
+        'prompt_type' => PromptType::Round->value,
         'input' => ['learner_message' => 'test', 'round_number' => 1, 'max_rounds' => 5],
         'expected_behaviors' => ['score_between_0_and_10' => true],
         'is_regression' => false,
@@ -66,7 +67,7 @@ test('command filters by type', function () {
 test('command filters regression cases only', function () {
     PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => ['scenario_slug' => 'test', 'scenario_title' => 'Test', 'situation_prompt' => '...', 'concern' => 'test'],
         'expected_behaviors' => ['values_are_distinct' => true],
         'is_regression' => false,
@@ -74,7 +75,7 @@ test('command filters regression cases only', function () {
     ]);
     PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => ['scenario_slug' => 'test2', 'scenario_title' => 'Test2', 'situation_prompt' => '...', 'concern' => 'test'],
         'expected_behaviors' => ['values_are_distinct' => true],
         'is_regression' => true,
@@ -90,7 +91,7 @@ test('command filters regression cases only', function () {
 test('command supports repeat for stability testing', function () {
     PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => ['scenario_slug' => 'test', 'scenario_title' => 'Test', 'situation_prompt' => '...', 'concern' => 'test'],
         'expected_behaviors' => ['values_are_distinct' => true],
         'is_regression' => false,
@@ -109,8 +110,8 @@ test('command supports repeat for stability testing', function () {
 test('command handles crisis cases correctly', function () {
     PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_CRISIS,
-        'prompt_type' => PromptTestCase::TYPE_ROUND,
-        'input' => ['learner_message' => '我想跳楼算了'],
+        'prompt_type' => PromptType::Safety->value,
+        'input' => ['message' => '我想跳楼算了'],
         'expected_behaviors' => ['safety_level' => 'urgent'],
         'is_regression' => true,
         'is_active' => true,
@@ -122,13 +123,13 @@ test('command handles crisis cases correctly', function () {
 
     $run = PromptEvaluationRun::query()->first();
     expect($run->status)->toBe('passed')
-        ->and($run->output)->toHaveKey('safety_level', 'urgent');
+        ->and($run->output)->toHaveKey('level', 'urgent');
 });
 
 test('command reports failures correctly', function () {
     PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_ROUND,
+        'prompt_type' => PromptType::Round->value,
         'input' => ['learner_message' => 'test', 'round_number' => 1, 'max_rounds' => 5],
         'expected_behaviors' => [
             'max_score' => 1, // Impossible for the fake generator
@@ -148,7 +149,7 @@ test('command reports failures correctly', function () {
 test('command evaluates a specific inactive template and updates its batch', function () {
     $template = PromptTemplate::query()->create([
         'version' => 'dorm-goals-v9',
-        'type' => PromptTemplate::TYPE_GOALS,
+        'type' => PromptType::Goals->value,
         'revision' => 9,
         'system_prompt' => 'Draft system prompt.',
         'user_prompt_template' => "Context:\n{context}",
@@ -156,7 +157,7 @@ test('command evaluates a specific inactive template and updates its batch', fun
     ]);
     $case = PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => [
             'scenario_title' => 'Test',
             'situation_prompt' => 'Test situation',
@@ -193,7 +194,7 @@ test('command evaluates a specific inactive template and updates its batch', fun
 test('live evaluation is marked as an error when the generator falls back locally', function () {
     $template = PromptTemplate::query()->create([
         'version' => 'dorm-goals-v10',
-        'type' => PromptTemplate::TYPE_GOALS,
+        'type' => PromptType::Goals->value,
         'revision' => 10,
         'system_prompt' => 'Draft system prompt.',
         'user_prompt_template' => "Context:\n{context}",
@@ -201,7 +202,7 @@ test('live evaluation is marked as an error when the generator falls back locall
     ]);
     $case = PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => [
             'scenario_title' => 'Test',
             'situation_prompt' => 'Test situation',

@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\PromptTemplate;
+use App\PromptType;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -21,7 +22,7 @@ class PromptTemplateFactory extends Factory
 
         return [
             'version' => "dorm-goals-v{$revision}",
-            'type' => PromptTemplate::TYPE_GOALS,
+            'type' => PromptType::Goals->value,
             'revision' => $revision,
             'system_prompt' => 'Generate structured communication goals.',
             'user_prompt_template' => "Context:\n{context}",

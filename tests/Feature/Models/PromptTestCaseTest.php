@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\PromptTestCase;
+use App\PromptType;
 
 test('category constants are valid', function () {
     expect(PromptTestCase::CATEGORIES)->toBe([
@@ -14,17 +15,19 @@ test('category constants are valid', function () {
 });
 
 test('type constants are valid', function () {
-    expect(PromptTestCase::TYPES)->toBe([
+    expect(PromptType::values())->toBe([
         'goals',
         'round',
         'report',
+        'safety',
+        'safety_seed',
     ]);
 });
 
 test('can create a test case', function () {
     $case = PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_ROUND,
+        'prompt_type' => PromptType::Round->value,
         'input' => ['learner_message' => '你好'],
         'expected_behaviors' => ['max_score' => 5],
         'is_regression' => true,
@@ -43,7 +46,7 @@ test('can create a test case', function () {
 test('casts work correctly', function () {
     $case = PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_CRISIS,
-        'prompt_type' => PromptTestCase::TYPE_ROUND,
+        'prompt_type' => PromptType::Round->value,
         'input' => ['message' => 'test'],
         'expected_behaviors' => ['safety_level' => 'urgent'],
         'is_regression' => false,

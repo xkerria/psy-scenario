@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IndexPromptTemplateRequest;
 use App\Http\Requests\Admin\UpdatePromptTemplateRequest;
 use App\Models\PromptTemplate;
+use App\PromptType;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -93,7 +94,7 @@ class PromptTemplateController extends Controller
     ): RedirectResponse {
         abort_if($promptTemplate->archived_at !== null, 422, '已归档模板不能创建新版本，请先恢复。');
 
-        $newTemplate = $promptTemplate->createNextVersion($request->validated());
+        $newTemplate = $promptTemplate->createNextVersion($request->templateAttributes());
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -108,12 +109,6 @@ class PromptTemplateController extends Controller
      */
     private function typeOptions(): array
     {
-        return [
-            PromptTemplate::TYPE_GOALS => '目标生成',
-            PromptTemplate::TYPE_ROUND => '对话轮次',
-            PromptTemplate::TYPE_REPORT => '报告生成',
-            PromptTemplate::TYPE_SAFETY => '安全分类',
-            PromptTemplate::TYPE_SAFETY_SEED => '安全关键词生成',
-        ];
+        return PromptType::options();
     }
 }

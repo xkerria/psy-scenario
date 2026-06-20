@@ -19,6 +19,17 @@ class UpdatePromptTemplateRequest extends FormRequest
     }
 
     /**
+     * @return array{system_prompt: string, user_prompt_template: string}
+     */
+    public function templateAttributes(): array
+    {
+        return [
+            'system_prompt' => $this->string('system_prompt')->toString(),
+            'user_prompt_template' => $this->string('user_prompt_template')->toString(),
+        ];
+    }
+
+    /**
      * @return list<callable>
      */
     public function after(): array

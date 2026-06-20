@@ -8,13 +8,14 @@ use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\PromptType;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
     PromptTemplate::query()->create([
         'version' => 'dorm-goals-v1',
-        'type' => PromptTemplate::TYPE_GOALS,
+        'type' => PromptType::Goals->value,
         'revision' => 1,
         'system_prompt' => 'You are a coach. Generate goals.',
         'user_prompt_template' => "Context:\n{context}",
@@ -22,7 +23,7 @@ beforeEach(function () {
     ]);
     PromptTemplate::query()->create([
         'version' => 'dorm-goals-v2',
-        'type' => PromptTemplate::TYPE_GOALS,
+        'type' => PromptType::Goals->value,
         'revision' => 2,
         'system_prompt' => 'You are a better coach. Generate better goals.',
         'user_prompt_template' => "Context:\n{context}",
@@ -144,7 +145,7 @@ test('users can queue a template evaluation without activating it', function () 
     $template = PromptTemplate::query()->where('version', 'dorm-goals-v2')->firstOrFail();
     $testCase = PromptTestCase::factory()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => [
             'scenario_title' => 'Test',
             'situation_prompt' => 'Test situation',
@@ -179,7 +180,7 @@ test('prompt evaluation index can filter results and batches by template version
     $template = PromptTemplate::query()->where('version', 'dorm-goals-v2')->firstOrFail();
     $testCase = PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => ['scenario_title' => 'Test'],
         'expected_behaviors' => ['values_are_distinct' => true],
         'is_regression' => true,
@@ -254,7 +255,7 @@ test('a non-active template can be archived and restored', function () {
         ->assertRedirect(route('admin.prompt-templates.index'));
 
     expect($template->refresh()->archived_at)->not->toBeNull()
-        ->and(PromptTemplate::activeVersion(PromptTemplate::TYPE_GOALS))->toBe('dorm-goals-v1');
+        ->and(PromptTemplate::activeVersion(PromptType::Goals))->toBe('dorm-goals-v1');
 
     $this->actingAs($user)
         ->post(route('admin.prompt-templates.restore', $template))
@@ -296,7 +297,7 @@ test('a template with only evaluation history can be deleted with its evaluation
     $template = PromptTemplate::query()->where('version', 'dorm-goals-v2')->firstOrFail();
     $testCase = PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'prompt_type' => PromptType::Goals->value,
         'input' => ['scenario_title' => 'Test'],
         'expected_behaviors' => ['values_are_distinct' => true],
         'is_regression' => true,
@@ -404,8 +405,8 @@ test('a source template with a child version cannot be permanently deleted', fun
 });
 
 test('activeVersion returns the active version or fallback', function () {
-    expect(PromptTemplate::activeVersion(PromptTemplate::TYPE_GOALS))->toBe('dorm-goals-v1');
+    expect(PromptTemplate::activeVersion(PromptType::Goals))->toBe('dorm-goals-v1');
 
     PromptTemplate::query()->update(['is_active' => false]);
-    expect(PromptTemplate::activeVersion(PromptTemplate::TYPE_GOALS))->toBe('dorm-goals-v1');
+    expect(PromptTemplate::activeVersion(PromptType::Goals))->toBe('dorm-goals-v1');
 });

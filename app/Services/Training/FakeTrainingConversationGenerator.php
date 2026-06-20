@@ -8,6 +8,7 @@ use App\Data\Training\TrainingRoundResult;
 use App\Models\PromptTemplate;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
+use App\PromptType;
 use App\Support\Training\DormitoryTrainingContent;
 
 class FakeTrainingConversationGenerator
@@ -30,7 +31,7 @@ class FakeTrainingConversationGenerator
             $goals,
             'fake',
             'fake-v2',
-            $promptVersion ?? PromptTemplate::activeVersion(PromptTemplate::TYPE_GOALS),
+            $promptVersion ?? PromptTemplate::activeVersion(PromptType::Goals),
         );
     }
 
@@ -74,7 +75,7 @@ class FakeTrainingConversationGenerator
             ],
             provider: 'fake',
             model: 'fake-v2',
-            promptVersion: $promptVersion ?? PromptTemplate::activeVersion(PromptTemplate::TYPE_ROUND),
+            promptVersion: $promptVersion ?? PromptTemplate::activeVersion(PromptType::Round),
         );
     }
 
@@ -130,7 +131,7 @@ class FakeTrainingConversationGenerator
             ],
             provider: 'fake',
             model: 'fake-v2',
-            promptVersion: $promptVersion ?? PromptTemplate::activeVersion(PromptTemplate::TYPE_REPORT),
+            promptVersion: $promptVersion ?? PromptTemplate::activeVersion(PromptType::Report),
         );
     }
 

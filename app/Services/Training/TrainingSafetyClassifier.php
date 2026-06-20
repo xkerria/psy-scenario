@@ -54,9 +54,22 @@ class TrainingSafetyClassifier
         try {
             $result = $this->llmClassifier->classify($text);
 
-            return $result['level'];
+            return $result->level;
         } catch (Throwable) {
             // LLM unavailable — fall through to keyword matching
+        }
+
+        return $this->classifyLocally($text, normalized: true);
+    }
+
+    public function classifyLocally(string $text, bool $normalized = false): string
+    {
+        if (! $normalized) {
+            $text = $this->normalize($text);
+        }
+
+        if ($text === '') {
+            return self::LEVEL_NORMAL;
         }
 
         // 2. DB keyword matching

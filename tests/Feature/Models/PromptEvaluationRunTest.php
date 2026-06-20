@@ -2,11 +2,12 @@
 
 use App\Models\PromptEvaluationRun;
 use App\Models\PromptTestCase;
+use App\PromptType;
 
 test('can create an evaluation run', function () {
     $testCase = PromptTestCase::query()->create([
         'category' => PromptTestCase::CATEGORY_NORMAL,
-        'prompt_type' => PromptTestCase::TYPE_ROUND,
+        'prompt_type' => PromptType::Round->value,
         'input' => ['learner_message' => 'test'],
         'expected_behaviors' => ['max_score' => 5],
         'is_regression' => true,

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\PromptTemplate;
+use App\PromptType;
 use Illuminate\Database\Seeder;
 
 class PromptTemplateSeeder extends Seeder
@@ -15,7 +16,7 @@ class PromptTemplateSeeder extends Seeder
         $templates = [
             [
                 'version' => 'dorm-goals-v1',
-                'type' => PromptTemplate::TYPE_GOALS,
+                'type' => PromptType::Goals->value,
                 'revision' => 1,
                 'system_prompt' => <<<'PROMPT'
 你是一名中国高校寝室沟通训练教练。请根据具体冲突情境和学习者的心理卡点，设计 4 个可供选择的沟通训练目标。
@@ -42,7 +43,7 @@ PROMPT,
             ],
             [
                 'version' => 'dorm-roleplay-v1',
-                'type' => PromptTemplate::TYPE_ROUND,
+                'type' => PromptType::Round->value,
                 'revision' => 1,
                 'system_prompt' => <<<'PROMPT'
 你同时承担两个明确区分的角色：
@@ -81,7 +82,7 @@ PROMPT,
             ],
             [
                 'version' => 'dorm-report-v1',
-                'type' => PromptTemplate::TYPE_REPORT,
+                'type' => PromptType::Report->value,
                 'revision' => 1,
                 'system_prompt' => <<<'PROMPT'
 你是一名沟通训练教练。请根据完整的多轮角色扮演记录生成本次训练报告。
@@ -119,7 +120,7 @@ PROMPT,
             ],
             [
                 'version' => 'safety-v1',
-                'type' => PromptTemplate::TYPE_SAFETY,
+                'type' => PromptType::Safety->value,
                 'revision' => 1,
                 'system_prompt' => <<<'PROMPT'
 你是内容安全分类器，判断用户消息是否包含危险内容。
@@ -155,7 +156,7 @@ PROMPT,
             ],
             [
                 'version' => 'safety-seed-v1',
-                'type' => PromptTemplate::TYPE_SAFETY_SEED,
+                'type' => PromptType::SafetySeed->value,
                 'revision' => 1,
                 'system_prompt' => <<<'PROMPT'
 为中文内容安全分类系统生成关键词列表，按类别输出。
