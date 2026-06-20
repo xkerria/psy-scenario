@@ -45,6 +45,8 @@ class TrainingRound extends Model
 
     public const STATUS_FAILED = 'failed';
 
+    public const STATUS_SAFETY_HOLD = 'safety_hold';
+
     /**
      * @return BelongsTo<TrainingSession, $this>
      */

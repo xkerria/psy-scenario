@@ -36,6 +36,13 @@ class TrainingRoundController extends Controller
                     'end_reason' => TrainingSession::END_REASON_SAFETY_HOLD,
                 ])->save();
 
+                TrainingRound::query()->create([
+                    'training_session_id' => $lockedSession->id,
+                    'round_number' => $lockedSession->completed_rounds + 1,
+                    'status' => TrainingRound::STATUS_SAFETY_HOLD,
+                    'user_message' => $message,
+                ]);
+
                 return;
             }
 

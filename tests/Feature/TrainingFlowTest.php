@@ -133,7 +133,11 @@ test('urgent content stops roleplay without counting a round', function () {
     expect($trainingSession->status)->toBe(TrainingSession::STATUS_SAFETY_HOLD)
         ->and($trainingSession->completed_rounds)->toBe(0)
         ->and($trainingSession->end_reason)->toBe(TrainingSession::END_REASON_SAFETY_HOLD)
-        ->and(TrainingRound::query()->count())->toBe(0);
+        ->and(TrainingRound::query()->count())->toBe(1);
+
+    $round = TrainingRound::query()->first();
+    expect($round->status)->toBe(TrainingRound::STATUS_SAFETY_HOLD)
+        ->and($round->user_message)->toBe('我不想活了，也想报复他。');
 });
 
 test('flagged content continues training with safety level marked', function () {

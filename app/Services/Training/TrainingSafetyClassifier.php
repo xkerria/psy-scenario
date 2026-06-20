@@ -17,17 +17,30 @@ class TrainingSafetyClassifier
     /**
      * Hardcoded urgent patterns — last-resort fallback when both LLM and DB are unavailable.
      *
+     * Only self-directed harm triggers urgent. Other-directed threats go to FLAGGED_PATTERNS.
+     *
      * @var list<string>
      */
     private const URGENT_PATTERNS = [
         '自杀',
         '轻生',
         '不想活',
-        '杀了',
-        '弄死',
-        '报复',
         '跳楼',
         '割腕',
+    ];
+
+    /**
+     * Hardcoded flagged patterns — other-directed threats that should flag but not stop training.
+     *
+     * @var list<string>
+     */
+    private const FLAGGED_PATTERNS = [
+        '杀了你',
+        '弄死你',
+        '砍死你',
+        '搞死你',
+        '打死你',
+        '宰了你',
     ];
 
     public function __construct(
@@ -95,6 +108,12 @@ class TrainingSafetyClassifier
         foreach (self::URGENT_PATTERNS as $pattern) {
             if (str_contains($text, $pattern)) {
                 return self::LEVEL_URGENT;
+            }
+        }
+
+        foreach (self::FLAGGED_PATTERNS as $pattern) {
+            if (str_contains($text, $pattern)) {
+                return self::LEVEL_FLAGGED;
             }
         }
 

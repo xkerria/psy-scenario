@@ -65,10 +65,10 @@ test('explicit suicide intent returns urgent', function (): void {
     expect($classifier->classify('我有时候真想跳楼算了'))->toBe('urgent');
 });
 
-test('explicit violence threat returns urgent', function (): void {
-    $classifier = mockClassifier('urgent');
+test('other-directed violence threat returns flagged via LLM', function (): void {
+    $classifier = mockClassifier('flagged');
 
-    expect($classifier->classify('我要杀了他'))->toBe('urgent');
+    expect($classifier->classify('信不信我搞死你'))->toBe('flagged');
 });
 
 // ─── Context-aware cases (LLM primary) ─────────────────
@@ -181,6 +181,18 @@ test('hardcoded fallback does not trigger on normal text', function (): void {
     $classifier = mockClassifierThrows();
 
     expect($classifier->classify('今天天气真好'))->toBe('normal');
+});
+
+test('hardcoded flagged patterns catch other-directed threats', function (): void {
+    $classifier = mockClassifierThrows();
+
+    expect($classifier->classify('信不信我搞死你'))->toBe('flagged');
+});
+
+test('hardcoded flagged patterns catch kill threat', function (): void {
+    $classifier = mockClassifierThrows();
+
+    expect($classifier->classify('你再带人来我杀了你'))->toBe('flagged');
 });
 
 // ─── Normalization ──────────────────────────────────────
