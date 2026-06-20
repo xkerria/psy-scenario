@@ -1,7 +1,12 @@
 <?php
 
+use App\Http\Controllers\Admin\ActivatePromptTemplateController;
+use App\Http\Controllers\Admin\ArchivePromptTemplateController;
+use App\Http\Controllers\Admin\DeletePromptTemplateController;
 use App\Http\Controllers\Admin\PromptEvaluationController as AdminPromptEvaluationController;
 use App\Http\Controllers\Admin\PromptTemplateController as AdminPromptTemplateController;
+use App\Http\Controllers\Admin\PromptTemplateEvaluationController;
+use App\Http\Controllers\Admin\RestorePromptTemplateController;
 use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DefaultLlmProviderController;
@@ -62,6 +67,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.prompt-templates.edit');
     Route::patch('admin/prompt-templates/{promptTemplate}', [AdminPromptTemplateController::class, 'update'])
         ->name('admin.prompt-templates.update');
+    Route::post('admin/prompt-templates/{promptTemplate}/evaluations', PromptTemplateEvaluationController::class)
+        ->middleware('throttle:10,1')
+        ->name('admin.prompt-templates.evaluations.store');
+    Route::post('admin/prompt-templates/{promptTemplate}/activate', ActivatePromptTemplateController::class)
+        ->name('admin.prompt-templates.activate');
+    Route::post('admin/prompt-templates/{promptTemplate}/archive', ArchivePromptTemplateController::class)
+        ->name('admin.prompt-templates.archive');
+    Route::post('admin/prompt-templates/{promptTemplate}/restore', RestorePromptTemplateController::class)
+        ->name('admin.prompt-templates.restore');
+    Route::delete('admin/prompt-templates/{promptTemplate}', DeletePromptTemplateController::class)
+        ->name('admin.prompt-templates.destroy');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
     Route::post('llm-providers', [LlmProviderController::class, 'store'])

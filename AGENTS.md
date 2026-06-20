@@ -1,9 +1,17 @@
-# 项目交接
+# 文档职责与项目交接
 
+| 文件 | 角色 | 类比 |
+|---|---|---|
+| `AGENTS.md` | **怎么做**：跨对话稳定生效的规则、约束和开发规范 | 交通法规 |
+| `PROJECT-CONTEXT.md` | **做了什么、当前在哪里、接下来做什么**：随工作演进的状态与交接摘要 | 行车日志 |
+
+- 本文件是项目规则的唯一权威来源。稳定规则不得复制到 `PROJECT-CONTEXT.md` 中形成第二份定义。
+- `PROJECT-CONTEXT.md` 可以列出理解当前状态所需的关键决策摘要，但必须引用本文件，不得扩写为另一套规范。
+- 若两份文件出现冲突：规则和约束以 `AGENTS.md` 为准；当前实现状态以工作树、路由和测试结果为准；`PROJECT-CONTEXT.md` 仅作交接线索。
 - 在进行产品或架构决策之前，先阅读 `PROJECT-CONTEXT.md` 了解项目特定上下文。
 - 将 `PROJECT-CONTEXT.md` 视为交接摘要，而非当前工作树的真相来源。在编辑前务必通过 `git status --short`、`git log --oneline -5` 和相关路由/测试命令确认当前状态。
-- 持久规则保留在本 `AGENTS.md` 文件中。阶段摘要、已完成模块、已知后续步骤和交接笔记保留在 `PROJECT-CONTEXT.md`。
 - 在有意义的功能提交后，在同一提交或后续文档提交中更新 `PROJECT-CONTEXT.md`，使新对话能基于最新项目上下文继续。
+- 更新 `AGENTS.md` 的时机是项目规范、核心架构约束或技术栈发生稳定变化；不要把阶段进度、测试快照或临时待办写入本文件。
 
 ---
 
@@ -59,6 +67,13 @@
 
 - Prompt 模板以数据库 `prompt_templates` 表为准。硬编码在 `TrainingConversationPromptBuilder::FALLBACKS` 中的常量仅作灾难回退（如首次部署、数据丢失），不得作为日常修改 Prompt 的途径。
 - 每个类型（goals/round/report）同时只有一个激活模板（`is_active = true`）。通过 `PromptTemplate::markAsActive()` 激活新版本时，同类型其他模板自动停用。
+- Prompt 模板版本不可原地覆盖。编辑保存必须创建自动递增的新草稿版本，原版本保持不变。
+- 草稿必须完整通过至少一个真实 LLM 评估批次后才能激活。本地生成器评估仅用于结构和规则基线，不得解锁激活。
+- 模板评估必须绑定明确的 `prompt_template_id`，不得通过临时切换全局激活模板来测试草稿。
+- Prompt 评估任务运行在 Horizon 管理的 Redis `evaluations` 队列，避免占用用户训练的 `training` Worker。
+- 激活模板不得归档或删除。已被训练会话或训练轮次引用、或已有后续派生版本的模板只能归档。
+- 未被训练引用、没有后续版本且没有处理中评估批次的非激活模板可以永久删除；若存在已完成评估历史，删除时必须同步清理关联评估批次和运行记录，并在 UI 中明确提示清理数量。
+- 仍有处理中评估批次的模板不得删除。已归档模板保持只读，不得创建新版本、运行评估或激活；恢复后方可继续操作。
 - 修改 Prompt 应在后台管理页面（`/admin/prompt-templates`）进行。不要在 `FALLBACKS` 常量中编辑 Prompt 文本，除非需要更新灾难回退基线。
 - 删除 `FALLBACKS` 中的条目前，必须确认数据库中存在对应类型的激活模板，否则系统会因 `match()` 未覆盖而崩溃。
 - `user_prompt_template` 使用 `{context}` 占位符标记上下文注入点。运行时由 `PromptTemplate::buildUserPrompt()` 或 `TrainingConversationPromptBuilder::resolveTemplate()` 将 `{context}` 替换为 JSON 编码的训练上下文。

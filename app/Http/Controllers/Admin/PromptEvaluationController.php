@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IndexPromptEvaluationRequest;
+use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
+use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use Illuminate\Database\Eloquent\Builder;
 use Inertia\Inertia;
@@ -16,8 +18,19 @@ class PromptEvaluationController extends Controller
     {
         $validated = $request->validated();
 
+        $promptTemplateId = $validated['prompt_template_id'] ?? null;
+        $selectedTemplate = $promptTemplateId !== null
+            ? PromptTemplate::query()->findOrFail($promptTemplateId)
+            : null;
+
         $cases = PromptTestCase::query()
-            ->with(['evaluationRuns' => fn ($query) => $query->latest('executed_at')->limit(1)])
+            ->with(['evaluationRuns' => fn ($query) => $query
+                ->when(
+                    $promptTemplateId,
+                    fn (Builder $query, string $templateId): Builder => $query->where('prompt_template_id', $templateId),
+                )
+                ->latest('executed_at')
+                ->limit(1)])
             ->when(
                 $validated['category'] ?? null,
                 fn (Builder $query, string $category): Builder => $query->where('category', $category),
@@ -25,6 +38,10 @@ class PromptEvaluationController extends Controller
             ->when(
                 $validated['prompt_type'] ?? null,
                 fn (Builder $query, string $promptType): Builder => $query->where('prompt_type', $promptType),
+            )
+            ->when(
+                $selectedTemplate,
+                fn (Builder $query, PromptTemplate $template): Builder => $query->where('prompt_type', $template->type),
             )
             ->latest()
             ->paginate(20)
@@ -36,10 +53,46 @@ class PromptEvaluationController extends Controller
             'filters' => [
                 'category' => $validated['category'] ?? '',
                 'prompt_type' => $validated['prompt_type'] ?? '',
+                'prompt_template_id' => $promptTemplateId ?? '',
             ],
             'categoryOptions' => $this->categoryOptions(),
             'typeOptions' => $this->typeOptions(),
-            'stats' => $this->stats(),
+            'templateOptions' => PromptTemplate::query()
+                ->orderBy('type')
+                ->orderByDesc('revision')
+                ->get(['id', 'version', 'type', 'is_active'])
+                ->map(fn (PromptTemplate $template): array => [
+                    'id' => $template->id,
+                    'version' => $template->version,
+                    'type' => $template->type,
+                    'is_active' => $template->is_active,
+                ])
+                ->all(),
+            'batches' => PromptEvaluationBatch::query()
+                ->with('promptTemplate:id,version')
+                ->when(
+                    $promptTemplateId,
+                    fn (Builder $query, string $templateId): Builder => $query->where('prompt_template_id', $templateId),
+                )
+                ->latest()
+                ->limit(10)
+                ->get()
+                ->map(fn (PromptEvaluationBatch $batch): array => [
+                    'id' => $batch->id,
+                    'prompt_template_id' => $batch->prompt_template_id,
+                    'prompt_version' => $batch->promptTemplate->version,
+                    'mode' => $batch->mode,
+                    'scope' => $batch->scope,
+                    'status' => $batch->status,
+                    'total_cases' => $batch->total_cases,
+                    'completed_cases' => $batch->completed_cases,
+                    'passed_cases' => $batch->passed_cases,
+                    'failed_cases' => $batch->failed_cases,
+                    'error_cases' => $batch->error_cases,
+                    'created_at' => $batch->created_at?->toISOString(),
+                ])
+                ->all(),
+            'stats' => $this->stats($promptTemplateId, $selectedTemplate?->type),
         ]);
     }
 
@@ -132,12 +185,21 @@ class PromptEvaluationController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function stats(): array
+    private function stats(?string $promptTemplateId = null, ?string $promptType = null): array
     {
-        $total = PromptTestCase::query()->count();
-        $regression = PromptTestCase::query()->where('is_regression', true)->count();
+        $total = PromptTestCase::query()
+            ->when($promptType, fn (Builder $query, string $type): Builder => $query->where('prompt_type', $type))
+            ->count();
+        $regression = PromptTestCase::query()
+            ->where('is_regression', true)
+            ->when($promptType, fn (Builder $query, string $type): Builder => $query->where('prompt_type', $type))
+            ->count();
 
         $latestRunIds = PromptEvaluationRun::query()
+            ->when(
+                $promptTemplateId,
+                fn (Builder $query, string $templateId): Builder => $query->where('prompt_template_id', $templateId),
+            )
             ->selectRaw('MAX(id)')
             ->groupBy('prompt_test_case_id')
             ->pluck('MAX(id)');

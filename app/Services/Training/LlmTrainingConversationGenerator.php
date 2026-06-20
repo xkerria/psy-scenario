@@ -8,6 +8,7 @@ use App\Data\Training\TrainingRoundResult;
 use App\Exceptions\LlmRequestFailedException;
 use App\Models\LlmCall;
 use App\Models\LlmProvider;
+use App\Models\PromptTemplate;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Services\Llm\LlmClientManager;
@@ -25,18 +26,20 @@ class LlmTrainingConversationGenerator
         private readonly FakeTrainingConversationGenerator $fallbackGenerator,
     ) {}
 
-    public function goals(TrainingSession $trainingSession): TrainingGoalsResult
-    {
+    public function goals(
+        TrainingSession $trainingSession,
+        ?PromptTemplate $promptTemplate = null,
+    ): TrainingGoalsResult {
         $provider = $this->activeProvider();
 
         if ($provider === null) {
-            return $this->fallbackGenerator->goals($trainingSession);
+            return $this->fallbackGenerator->goals($trainingSession, $promptTemplate?->version);
         }
 
         $startedAt = hrtime(true);
 
         try {
-            $request = $this->promptBuilder->goals($trainingSession);
+            $request = $this->promptBuilder->goals($trainingSession, $promptTemplate);
             $response = $this->llmClientManager->complete($provider, $request);
             $goals = $this->parseGoals($response->content);
 
@@ -65,22 +68,25 @@ class LlmTrainingConversationGenerator
             );
             $this->logFallback($trainingSession, $provider, 'goals', $exception);
 
-            return $this->fallbackGenerator->goals($trainingSession);
+            return $this->fallbackGenerator->goals($trainingSession, $promptTemplate?->version);
         }
     }
 
-    public function round(TrainingSession $trainingSession, TrainingRound $round): TrainingRoundResult
-    {
+    public function round(
+        TrainingSession $trainingSession,
+        TrainingRound $round,
+        ?PromptTemplate $promptTemplate = null,
+    ): TrainingRoundResult {
         $provider = $this->activeProvider();
 
         if ($provider === null) {
-            return $this->fallbackGenerator->round($trainingSession, $round);
+            return $this->fallbackGenerator->round($trainingSession, $round, $promptTemplate?->version);
         }
 
         $startedAt = hrtime(true);
 
         try {
-            $request = $this->promptBuilder->round($trainingSession, $round);
+            $request = $this->promptBuilder->round($trainingSession, $round, $promptTemplate);
             $response = $this->llmClientManager->complete($provider, $request);
             $parsed = $this->parseRound($response->content);
 
@@ -110,22 +116,24 @@ class LlmTrainingConversationGenerator
             );
             $this->logFallback($trainingSession, $provider, 'round', $exception);
 
-            return $this->fallbackGenerator->round($trainingSession, $round);
+            return $this->fallbackGenerator->round($trainingSession, $round, $promptTemplate?->version);
         }
     }
 
-    public function report(TrainingSession $trainingSession): TrainingReportResult
-    {
+    public function report(
+        TrainingSession $trainingSession,
+        ?PromptTemplate $promptTemplate = null,
+    ): TrainingReportResult {
         $provider = $this->activeProvider();
 
         if ($provider === null) {
-            return $this->fallbackGenerator->report($trainingSession);
+            return $this->fallbackGenerator->report($trainingSession, $promptTemplate?->version);
         }
 
         $startedAt = hrtime(true);
 
         try {
-            $request = $this->promptBuilder->report($trainingSession);
+            $request = $this->promptBuilder->report($trainingSession, $promptTemplate);
             $response = $this->llmClientManager->complete($provider, $request);
             $report = $this->parseReport($response->content);
 
@@ -154,7 +162,7 @@ class LlmTrainingConversationGenerator
             );
             $this->logFallback($trainingSession, $provider, 'report', $exception);
 
-            return $this->fallbackGenerator->report($trainingSession);
+            return $this->fallbackGenerator->report($trainingSession, $promptTemplate?->version);
         }
     }
 

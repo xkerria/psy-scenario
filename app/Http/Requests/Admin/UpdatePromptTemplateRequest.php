@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Models\PromptTemplate;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdatePromptTemplateRequest extends FormRequest
 {
@@ -13,19 +12,26 @@ class UpdatePromptTemplateRequest extends FormRequest
      */
     public function rules(): array
     {
-        /** @var PromptTemplate $template */
-        $template = $this->route('promptTemplate');
-
         return [
-            'version' => [
-                'required',
-                'string',
-                'max:100',
-                Rule::unique('prompt_templates', 'version')->ignore($template->id),
-            ],
             'system_prompt' => ['required', 'string', 'max:10000'],
             'user_prompt_template' => ['required', 'string', 'max:2000'],
-            'is_active' => ['required', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return list<callable>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if (! str_contains((string) $this->input('user_prompt_template'), '{context}')) {
+                    $validator->errors()->add(
+                        'user_prompt_template',
+                        'User Prompt 模板必须包含 {context} 占位符。',
+                    );
+                }
+            },
         ];
     }
 
@@ -35,10 +41,8 @@ class UpdatePromptTemplateRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'version' => '版本标识',
             'system_prompt' => 'System Prompt',
             'user_prompt_template' => 'User Prompt 模板',
-            'is_active' => '是否启用',
         ];
     }
 }

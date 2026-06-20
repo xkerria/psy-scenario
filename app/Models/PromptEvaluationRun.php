@@ -12,6 +12,8 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $id
  * @property string $prompt_test_case_id
+ * @property string|null $prompt_template_id
+ * @property string|null $prompt_evaluation_batch_id
  * @property string $prompt_version
  * @property string $provider
  * @property string $model
@@ -42,6 +44,8 @@ class PromptEvaluationRun extends Model
      */
     protected $fillable = [
         'prompt_test_case_id',
+        'prompt_template_id',
+        'prompt_evaluation_batch_id',
         'prompt_version',
         'provider',
         'model',
@@ -59,6 +63,22 @@ class PromptEvaluationRun extends Model
     public function testCase(): BelongsTo
     {
         return $this->belongsTo(PromptTestCase::class, 'prompt_test_case_id');
+    }
+
+    /**
+     * @return BelongsTo<PromptTemplate, $this>
+     */
+    public function promptTemplate(): BelongsTo
+    {
+        return $this->belongsTo(PromptTemplate::class);
+    }
+
+    /**
+     * @return BelongsTo<PromptEvaluationBatch, $this>
+     */
+    public function evaluationBatch(): BelongsTo
+    {
+        return $this->belongsTo(PromptEvaluationBatch::class, 'prompt_evaluation_batch_id');
     }
 
     /**

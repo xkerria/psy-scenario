@@ -12,8 +12,10 @@ use App\Support\Training\DormitoryTrainingContent;
 
 class FakeTrainingConversationGenerator
 {
-    public function goals(TrainingSession $trainingSession): TrainingGoalsResult
-    {
+    public function goals(
+        TrainingSession $trainingSession,
+        ?string $promptVersion = null,
+    ): TrainingGoalsResult {
         $goals = [];
 
         foreach (array_slice(DormitoryTrainingContent::goals(), 0, 4, true) as $value => $label) {
@@ -24,11 +26,19 @@ class FakeTrainingConversationGenerator
             ];
         }
 
-        return new TrainingGoalsResult($goals, 'fake', 'fake-v2', PromptTemplate::activeVersion(PromptTemplate::TYPE_GOALS));
+        return new TrainingGoalsResult(
+            $goals,
+            'fake',
+            'fake-v2',
+            $promptVersion ?? PromptTemplate::activeVersion(PromptTemplate::TYPE_GOALS),
+        );
     }
 
-    public function round(TrainingSession $trainingSession, TrainingRound $round): TrainingRoundResult
-    {
+    public function round(
+        TrainingSession $trainingSession,
+        TrainingRound $round,
+        ?string $promptVersion = null,
+    ): TrainingRoundResult {
         $message = $round->user_message;
         $hasRequest = str_contains($message, '能不能') || str_contains($message, '希望') || str_contains($message, '可以');
         $hasImpact = str_contains($message, '我') && (
@@ -64,12 +74,14 @@ class FakeTrainingConversationGenerator
             ],
             provider: 'fake',
             model: 'fake-v2',
-            promptVersion: PromptTemplate::activeVersion(PromptTemplate::TYPE_ROUND),
+            promptVersion: $promptVersion ?? PromptTemplate::activeVersion(PromptTemplate::TYPE_ROUND),
         );
     }
 
-    public function report(TrainingSession $trainingSession): TrainingReportResult
-    {
+    public function report(
+        TrainingSession $trainingSession,
+        ?string $promptVersion = null,
+    ): TrainingReportResult {
         $rounds = $trainingSession->rounds
             ->where('status', TrainingRound::STATUS_COMPLETED)
             ->values();
@@ -118,7 +130,7 @@ class FakeTrainingConversationGenerator
             ],
             provider: 'fake',
             model: 'fake-v2',
-            promptVersion: PromptTemplate::activeVersion(PromptTemplate::TYPE_REPORT),
+            promptVersion: $promptVersion ?? PromptTemplate::activeVersion(PromptTemplate::TYPE_REPORT),
         );
     }
 

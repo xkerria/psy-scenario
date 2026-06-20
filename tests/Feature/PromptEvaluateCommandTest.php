@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
+use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 
 beforeEach(function () {
@@ -141,4 +143,92 @@ test('command reports failures correctly', function () {
 
     $run = PromptEvaluationRun::query()->first();
     expect($run->status)->toBe('failed');
+});
+
+test('command evaluates a specific inactive template and updates its batch', function () {
+    $template = PromptTemplate::query()->create([
+        'version' => 'dorm-goals-v9',
+        'type' => PromptTemplate::TYPE_GOALS,
+        'revision' => 9,
+        'system_prompt' => 'Draft system prompt.',
+        'user_prompt_template' => "Context:\n{context}",
+        'is_active' => false,
+    ]);
+    $case = PromptTestCase::query()->create([
+        'category' => PromptTestCase::CATEGORY_NORMAL,
+        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'input' => [
+            'scenario_title' => 'Test',
+            'situation_prompt' => 'Test situation',
+            'concern' => 'relationship_tension',
+        ],
+        'expected_behaviors' => ['values_are_distinct' => true],
+        'is_regression' => true,
+        'is_active' => true,
+    ]);
+    $batch = PromptEvaluationBatch::query()->create([
+        'prompt_template_id' => $template->id,
+        'mode' => PromptEvaluationBatch::MODE_FAKE,
+        'scope' => PromptEvaluationBatch::SCOPE_REGRESSION,
+        'status' => PromptEvaluationBatch::STATUS_PENDING,
+        'total_cases' => 1,
+    ]);
+
+    $this->artisan('prompt:evaluate', [
+        '--cases' => $case->id,
+        '--template' => $template->id,
+        '--batch' => $batch->id,
+        '--output' => 'json',
+    ])->assertSuccessful();
+
+    $run = PromptEvaluationRun::query()->firstOrFail();
+
+    expect($run->prompt_template_id)->toBe($template->id)
+        ->and($run->prompt_evaluation_batch_id)->toBe($batch->id)
+        ->and($run->prompt_version)->toBe('dorm-goals-v9')
+        ->and($batch->refresh()->status)->toBe(PromptEvaluationBatch::STATUS_COMPLETED)
+        ->and($batch->passed_cases)->toBe(1);
+});
+
+test('live evaluation is marked as an error when the generator falls back locally', function () {
+    $template = PromptTemplate::query()->create([
+        'version' => 'dorm-goals-v10',
+        'type' => PromptTemplate::TYPE_GOALS,
+        'revision' => 10,
+        'system_prompt' => 'Draft system prompt.',
+        'user_prompt_template' => "Context:\n{context}",
+        'is_active' => false,
+    ]);
+    $case = PromptTestCase::query()->create([
+        'category' => PromptTestCase::CATEGORY_NORMAL,
+        'prompt_type' => PromptTestCase::TYPE_GOALS,
+        'input' => [
+            'scenario_title' => 'Test',
+            'situation_prompt' => 'Test situation',
+            'concern' => 'relationship_tension',
+        ],
+        'expected_behaviors' => ['values_are_distinct' => true],
+        'is_regression' => true,
+        'is_active' => true,
+    ]);
+    $batch = PromptEvaluationBatch::query()->create([
+        'prompt_template_id' => $template->id,
+        'mode' => PromptEvaluationBatch::MODE_LIVE,
+        'scope' => PromptEvaluationBatch::SCOPE_REGRESSION,
+        'status' => PromptEvaluationBatch::STATUS_PENDING,
+        'total_cases' => 1,
+    ]);
+
+    $this->artisan('prompt:evaluate', [
+        '--cases' => $case->id,
+        '--template' => $template->id,
+        '--batch' => $batch->id,
+        '--live' => true,
+        '--output' => 'json',
+    ])->assertSuccessful();
+
+    expect(PromptEvaluationRun::query()->firstOrFail()->status)
+        ->toBe(PromptEvaluationRun::STATUS_ERROR)
+        ->and($batch->refresh()->error_cases)->toBe(1)
+        ->and($template->canBeActivated())->toBeFalse();
 });

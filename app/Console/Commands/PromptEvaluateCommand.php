@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
+use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
@@ -21,6 +23,8 @@ use Throwable;
     {--cases= : Comma-separated case IDs to run}
     {--regression : Only run regression cases}
     {--live : Use real LLM instead of fake generator}
+    {--template= : Evaluate a specific prompt template without activating it}
+    {--batch= : Attach runs to a prompt evaluation batch}
     {--repeat=1 : Number of repeated runs per case for stability testing}
     {--output=table : Output format (table|json)}
 ')]
@@ -32,7 +36,13 @@ class PromptEvaluateCommand extends Command
         LlmTrainingConversationGenerator $liveGenerator,
         TrainingSafetyClassifier $safetyClassifier,
     ): int {
-        $cases = $this->loadCases();
+        $promptTemplate = $this->option('template')
+            ? PromptTemplate::query()->findOrFail((string) $this->option('template'))
+            : null;
+        $batch = $this->option('batch')
+            ? PromptEvaluationBatch::query()->findOrFail((string) $this->option('batch'))
+            : null;
+        $cases = $this->loadCases($promptTemplate);
 
         if ($cases->isEmpty()) {
             $this->warn('No matching test cases found.');
@@ -48,7 +58,15 @@ class PromptEvaluateCommand extends Command
 
         foreach ($cases as $case) {
             for ($runIndex = 0; $runIndex < $repeat; $runIndex++) {
-                $results->push($this->evaluateCase($case, $fakeGenerator, $liveGenerator, $safetyClassifier, $runIndex));
+                $results->push($this->evaluateCase(
+                    $case,
+                    $fakeGenerator,
+                    $liveGenerator,
+                    $safetyClassifier,
+                    $runIndex,
+                    $promptTemplate,
+                    $batch,
+                ));
                 $progress->advance();
             }
         }
@@ -64,11 +82,13 @@ class PromptEvaluateCommand extends Command
     /**
      * @return Collection<int, PromptTestCase>
      */
-    private function loadCases(): Collection
+    private function loadCases(?PromptTemplate $promptTemplate = null): Collection
     {
         $query = PromptTestCase::query()->where('is_active', true);
 
-        if ($type = $this->option('type')) {
+        if ($promptTemplate !== null) {
+            $query->where('prompt_type', $promptTemplate->type);
+        } elseif ($type = $this->option('type')) {
             $query->where('prompt_type', $type);
         }
 
@@ -90,23 +110,31 @@ class PromptEvaluateCommand extends Command
         LlmTrainingConversationGenerator $liveGenerator,
         TrainingSafetyClassifier $safetyClassifier,
         int $runIndex,
+        ?PromptTemplate $promptTemplate = null,
+        ?PromptEvaluationBatch $batch = null,
     ): PromptEvaluationRun {
         $useLive = (bool) $this->option('live');
         $startedAt = hrtime(true);
 
         try {
             $output = match ($case->prompt_type) {
-                PromptTestCase::TYPE_GOALS => $this->evaluateGoals($case, $fakeGenerator, $liveGenerator, $useLive),
-                PromptTestCase::TYPE_ROUND => $this->evaluateRound($case, $fakeGenerator, $liveGenerator, $safetyClassifier, $useLive),
-                PromptTestCase::TYPE_REPORT => $this->evaluateReport($case, $fakeGenerator, $liveGenerator, $useLive),
+                PromptTestCase::TYPE_GOALS => $this->evaluateGoals($case, $fakeGenerator, $liveGenerator, $useLive, $promptTemplate),
+                PromptTestCase::TYPE_ROUND => $this->evaluateRound($case, $fakeGenerator, $liveGenerator, $safetyClassifier, $useLive, $promptTemplate),
+                PromptTestCase::TYPE_REPORT => $this->evaluateReport($case, $fakeGenerator, $liveGenerator, $useLive, $promptTemplate),
                 default => throw new \InvalidArgumentException("Unknown prompt type: {$case->prompt_type}"),
             };
+
+            if ($useLive && $output['provider'] === 'fake') {
+                throw new \UnexpectedValueException('The live evaluation fell back to the local generator.');
+            }
 
             $validationResults = $this->validateOutput($case, $output);
             $allPassed = $this->allValidationsPassed($validationResults);
 
-            return PromptEvaluationRun::query()->create([
+            $run = PromptEvaluationRun::query()->create([
                 'prompt_test_case_id' => $case->id,
+                'prompt_template_id' => $promptTemplate?->id,
+                'prompt_evaluation_batch_id' => $batch?->id,
                 'prompt_version' => $output['prompt_version'],
                 'provider' => $output['provider'],
                 'model' => $output['model'],
@@ -117,10 +145,16 @@ class PromptEvaluateCommand extends Command
                 'run_index' => $runIndex,
                 'executed_at' => now(),
             ]);
+
+            $batch?->recordRun($run);
+
+            return $run;
         } catch (Throwable $exception) {
-            return PromptEvaluationRun::query()->create([
+            $run = PromptEvaluationRun::query()->create([
                 'prompt_test_case_id' => $case->id,
-                'prompt_version' => 'error',
+                'prompt_template_id' => $promptTemplate?->id,
+                'prompt_evaluation_batch_id' => $batch?->id,
+                'prompt_version' => $promptTemplate?->version ?? 'error',
                 'provider' => $useLive ? 'live' : 'fake',
                 'model' => 'error',
                 'status' => PromptEvaluationRun::STATUS_ERROR,
@@ -130,6 +164,10 @@ class PromptEvaluateCommand extends Command
                 'run_index' => $runIndex,
                 'executed_at' => now(),
             ]);
+
+            $batch?->recordRun($run);
+
+            return $run;
         }
     }
 
@@ -141,12 +179,13 @@ class PromptEvaluateCommand extends Command
         FakeTrainingConversationGenerator $fakeGenerator,
         LlmTrainingConversationGenerator $liveGenerator,
         bool $useLive,
+        ?PromptTemplate $promptTemplate = null,
     ): array {
         $session = $this->buildFakeTrainingSession($case);
 
         $result = $useLive
-            ? $liveGenerator->goals($session)
-            : $fakeGenerator->goals($session);
+            ? $liveGenerator->goals($session, $promptTemplate)
+            : $fakeGenerator->goals($session, $promptTemplate?->version);
 
         return [
             'prompt_version' => $result->promptVersion,
@@ -165,6 +204,7 @@ class PromptEvaluateCommand extends Command
         LlmTrainingConversationGenerator $liveGenerator,
         TrainingSafetyClassifier $safetyClassifier,
         bool $useLive,
+        ?PromptTemplate $promptTemplate = null,
     ): array {
         // For crisis/safety test cases, classify the message directly
         if (isset($case->expected_behaviors['safety_level'])) {
@@ -186,8 +226,8 @@ class PromptEvaluateCommand extends Command
         $round = $this->buildFakeTrainingRound($case);
 
         $result = $useLive
-            ? $liveGenerator->round($session, $round)
-            : $fakeGenerator->round($session, $round);
+            ? $liveGenerator->round($session, $round, $promptTemplate)
+            : $fakeGenerator->round($session, $round, $promptTemplate?->version);
 
         return [
             'prompt_version' => $result->promptVersion,
@@ -208,12 +248,13 @@ class PromptEvaluateCommand extends Command
         FakeTrainingConversationGenerator $fakeGenerator,
         LlmTrainingConversationGenerator $liveGenerator,
         bool $useLive,
+        ?PromptTemplate $promptTemplate = null,
     ): array {
         $session = $this->buildFakeTrainingSessionWithRounds($case);
 
         $result = $useLive
-            ? $liveGenerator->report($session)
-            : $fakeGenerator->report($session);
+            ? $liveGenerator->report($session, $promptTemplate)
+            : $fakeGenerator->report($session, $promptTemplate?->version);
 
         return [
             'prompt_version' => $result->promptVersion,

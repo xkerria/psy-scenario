@@ -16,6 +16,7 @@ class PromptTemplateSeeder extends Seeder
             [
                 'version' => 'dorm-goals-v1',
                 'type' => PromptTemplate::TYPE_GOALS,
+                'revision' => 1,
                 'system_prompt' => <<<'PROMPT'
 你是一名中国高校寝室沟通训练教练。请根据具体冲突情境和学习者的心理卡点，设计 4 个可供选择的沟通训练目标。
 
@@ -42,6 +43,7 @@ PROMPT,
             [
                 'version' => 'dorm-roleplay-v1',
                 'type' => PromptTemplate::TYPE_ROUND,
+                'revision' => 1,
                 'system_prompt' => <<<'PROMPT'
 你同时承担两个明确区分的角色：
 1. "室友角色"：根据寝室冲突情境自然回应学习者。回应应真实但不过度敌意，并推动沟通继续。
@@ -80,6 +82,7 @@ PROMPT,
             [
                 'version' => 'dorm-report-v1',
                 'type' => PromptTemplate::TYPE_REPORT,
+                'revision' => 1,
                 'system_prompt' => <<<'PROMPT'
 你是一名沟通训练教练。请根据完整的多轮角色扮演记录生成本次训练报告。
 

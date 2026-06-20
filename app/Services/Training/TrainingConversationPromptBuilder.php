@@ -112,11 +112,13 @@ PROMPT,
     /**
      * @throws JsonException
      */
-    public function goals(TrainingSession $trainingSession): LlmChatRequest
-    {
+    public function goals(
+        TrainingSession $trainingSession,
+        ?PromptTemplate $promptTemplate = null,
+    ): LlmChatRequest {
         $trainingSession->loadMissing(['scenario']);
 
-        $template = $this->resolveTemplate(PromptTemplate::TYPE_GOALS);
+        $template = $this->resolveTemplate(PromptTemplate::TYPE_GOALS, $promptTemplate);
 
         $context = $this->encode([
             'scenario' => $trainingSession->scenario->title,
@@ -135,11 +137,14 @@ PROMPT,
     /**
      * @throws JsonException
      */
-    public function round(TrainingSession $trainingSession, TrainingRound $round): LlmChatRequest
-    {
+    public function round(
+        TrainingSession $trainingSession,
+        TrainingRound $round,
+        ?PromptTemplate $promptTemplate = null,
+    ): LlmChatRequest {
         $trainingSession->loadMissing(['scenario', 'rounds']);
 
-        $template = $this->resolveTemplate(PromptTemplate::TYPE_ROUND);
+        $template = $this->resolveTemplate(PromptTemplate::TYPE_ROUND, $promptTemplate);
 
         $history = $trainingSession->rounds
             ->where('status', TrainingRound::STATUS_COMPLETED)
@@ -175,11 +180,13 @@ PROMPT,
     /**
      * @throws JsonException
      */
-    public function report(TrainingSession $trainingSession): LlmChatRequest
-    {
+    public function report(
+        TrainingSession $trainingSession,
+        ?PromptTemplate $promptTemplate = null,
+    ): LlmChatRequest {
         $trainingSession->loadMissing(['scenario', 'rounds']);
 
-        $template = $this->resolveTemplate(PromptTemplate::TYPE_REPORT);
+        $template = $this->resolveTemplate(PromptTemplate::TYPE_REPORT, $promptTemplate);
 
         $context = $this->encode([
             'scenario' => $trainingSession->scenario->title,
@@ -213,8 +220,20 @@ PROMPT,
      *
      * @return array{system_prompt: string, user_prompt_template: string, version: string}
      */
-    private function resolveTemplate(string $type): array
+    private function resolveTemplate(string $type, ?PromptTemplate $promptTemplate = null): array
     {
+        if ($promptTemplate !== null) {
+            if ($promptTemplate->type !== $type) {
+                throw new \InvalidArgumentException('Prompt template type does not match the requested operation.');
+            }
+
+            return [
+                'system_prompt' => $promptTemplate->system_prompt,
+                'user_prompt_template' => $promptTemplate->user_prompt_template,
+                'version' => $promptTemplate->version,
+            ];
+        }
+
         $dbTemplate = PromptTemplate::activeFor($type);
 
         if ($dbTemplate !== null) {

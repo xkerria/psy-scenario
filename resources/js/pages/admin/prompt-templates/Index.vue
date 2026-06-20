@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { FileText, Pencil } from '@lucide/vue';
+import { Archive, FileText, Pencil } from '@lucide/vue';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { edit as promptTemplatesEdit } from '@/routes/admin/prompt-templates';
+import {
+    edit as promptTemplatesEdit,
+    index,
+} from '@/routes/admin/prompt-templates';
 
 type Template = {
     id: string;
@@ -14,18 +17,24 @@ type Template = {
     system_prompt: string;
     user_prompt_template: string;
     is_active: boolean;
+    archived_at: string | null;
+    can_delete: boolean;
+    delete_block_reason: string | null;
 };
 
 const props = defineProps<{
     templates: Template[];
     typeOptions: Record<string, string>;
+    showArchived: boolean;
 }>();
 
 const grouped = computed(() => {
     const groups: Record<string, Template[]> = {};
+
     for (const t of props.templates) {
         (groups[t.type] ??= []).push(t);
     }
+
     return groups;
 });
 
@@ -37,7 +46,26 @@ const preview = (text: string, max = 120): string =>
     <Head title="Prompt 模板" />
 
     <div class="flex h-full flex-1 flex-col gap-6 overflow-x-auto p-4">
-        <Heading title="Prompt 模板" description="管理用于训练的 Prompt 模板版本，编辑后可在下次评估和训练中生效。" />
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <Heading
+                title="Prompt 模板"
+                description="管理不可变模板版本。历史版本可归档，只有未使用的独立草稿可永久删除。"
+            />
+            <Button variant="outline" as-child>
+                <Link
+                    :href="
+                        index({
+                            query: {
+                                show_archived: showArchived ? undefined : 1,
+                            },
+                        })
+                    "
+                >
+                    <Archive class="size-4" />
+                    {{ showArchived ? '隐藏已归档' : '显示已归档' }}
+                </Link>
+            </Button>
+        </div>
 
         <div v-for="(label, type) in typeOptions" :key="type" class="space-y-3">
             <h2 class="text-lg font-semibold">{{ label }}</h2>
@@ -63,7 +91,8 @@ const preview = (text: string, max = 120): string =>
                         <tr
                             v-for="template in grouped[type]"
                             :key="template.id"
-                            class="border-t hover:bg-muted/30 transition-colors"
+                            class="border-t transition-colors hover:bg-muted/30"
+                            :class="{ 'opacity-60': template.archived_at }"
                         >
                             <td class="px-4 py-2.5 font-mono text-xs whitespace-nowrap">
                                 {{ template.version }}
@@ -72,8 +101,20 @@ const preview = (text: string, max = 120): string =>
                                 {{ preview(template.system_prompt) }}
                             </td>
                             <td class="px-4 py-2.5 whitespace-nowrap">
-                                <Badge :variant="template.is_active ? 'default' : 'secondary'">
-                                    {{ template.is_active ? '启用中' : '未启用' }}
+                                <Badge
+                                    :variant="
+                                        template.is_active
+                                            ? 'default'
+                                            : 'secondary'
+                                    "
+                                >
+                                    {{
+                                        template.archived_at
+                                            ? '已归档'
+                                            : template.is_active
+                                              ? '启用中'
+                                              : '草稿'
+                                    }}
                                 </Badge>
                             </td>
                             <td class="px-4 py-2.5 text-right">

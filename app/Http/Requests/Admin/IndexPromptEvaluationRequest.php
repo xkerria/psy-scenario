@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,6 +35,11 @@ class IndexPromptEvaluationRequest extends FormRequest
                 'nullable',
                 'string',
                 Rule::in(PromptTestCase::TYPES),
+            ],
+            'prompt_template_id' => [
+                'nullable',
+                'string',
+                Rule::exists(PromptTemplate::class, 'id'),
             ],
         ];
     }

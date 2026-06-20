@@ -46,6 +46,7 @@ type Pagination = {
 type Filters = {
     category: string;
     prompt_type: string;
+    prompt_template_id: string;
 };
 
 const props = defineProps<{
@@ -53,6 +54,26 @@ const props = defineProps<{
     filters: Filters;
     categoryOptions: Record<string, string>;
     typeOptions: Record<string, string>;
+    templateOptions: {
+        id: string;
+        version: string;
+        type: string;
+        is_active: boolean;
+    }[];
+    batches: {
+        id: string;
+        prompt_template_id: string;
+        prompt_version: string;
+        mode: string;
+        scope: string;
+        status: string;
+        total_cases: number;
+        completed_cases: number;
+        passed_cases: number;
+        failed_cases: number;
+        error_cases: number;
+        created_at: string | null;
+    }[];
     stats: {
         total: number;
         regression: number;
@@ -76,10 +97,14 @@ defineOptions({
 const form = useForm<Filters>({
     category: props.filters.category,
     prompt_type: props.filters.prompt_type,
+    prompt_template_id: props.filters.prompt_template_id,
 });
 
 const hasFilters = computed(
-    () => form.category !== '' || form.prompt_type !== '',
+    () =>
+        form.category !== '' ||
+        form.prompt_type !== '' ||
+        form.prompt_template_id !== '',
 );
 
 const categorySelection = computed({
@@ -96,6 +121,13 @@ const typeSelection = computed({
     },
 });
 
+const templateSelection = computed({
+    get: () => form.prompt_template_id || 'all',
+    set: (value: string) => {
+        form.prompt_template_id = value === 'all' ? '' : value;
+    },
+});
+
 const submitFilters = () => {
     form.get(index.url(), {
         preserveState: true,
@@ -106,6 +138,7 @@ const submitFilters = () => {
 const resetFilters = () => {
     form.category = '';
     form.prompt_type = '';
+    form.prompt_template_id = '';
     submitFilters();
 };
 
@@ -227,7 +260,7 @@ const categoryVariant = (category: string) => {
         </section>
 
         <form
-            class="grid gap-3 border-y py-4 lg:grid-cols-[14rem_14rem_auto]"
+            class="grid gap-3 border-y py-4 lg:grid-cols-[14rem_14rem_16rem_auto]"
             @submit.prevent="submitFilters"
         >
             <div class="grid gap-2">
@@ -268,6 +301,26 @@ const categoryVariant = (category: string) => {
                 </Select>
             </div>
 
+            <div class="grid gap-2">
+                <Label for="prompt-template">模板版本</Label>
+                <Select v-model="templateSelection">
+                    <SelectTrigger id="prompt-template">
+                        <SelectValue placeholder="全部版本" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">全部版本</SelectItem>
+                        <SelectItem
+                            v-for="template in templateOptions"
+                            :key="template.id"
+                            :value="template.id"
+                        >
+                            {{ template.version
+                            }}{{ template.is_active ? '（已激活）' : '' }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+            </div>
+
             <div class="flex items-end gap-2">
                 <Button type="submit" :disabled="form.processing">筛选</Button>
                 <Button
@@ -280,6 +333,60 @@ const categoryVariant = (category: string) => {
                 </Button>
             </div>
         </form>
+
+        <section v-if="batches.length > 0" class="space-y-3">
+            <div>
+                <h2 class="text-lg font-semibold">最近评估批次</h2>
+                <p class="text-sm text-muted-foreground">
+                    每个批次绑定一个明确的模板版本，不会临时切换线上激活模板。
+                </p>
+            </div>
+            <div class="overflow-hidden rounded-md border">
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[48rem] text-sm">
+                        <thead class="border-b bg-muted/40 text-left">
+                            <tr>
+                                <th class="px-4 py-3 font-medium">模板</th>
+                                <th class="px-4 py-3 font-medium">模式</th>
+                                <th class="px-4 py-3 font-medium">范围</th>
+                                <th class="px-4 py-3 font-medium">进度</th>
+                                <th class="px-4 py-3 font-medium">通过/失败/错误</th>
+                                <th class="px-4 py-3 font-medium">创建时间</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y">
+                            <tr v-for="batch in batches" :key="batch.id">
+                                <td class="px-4 py-3 font-mono text-xs">
+                                    {{ batch.prompt_version }}
+                                </td>
+                                <td class="px-4 py-3">
+                                    {{ batch.mode === 'live' ? '真实 LLM' : '本地基线' }}
+                                </td>
+                                <td class="px-4 py-3">
+                                    {{ batch.scope === 'regression' ? '回归案例' : '全部案例' }}
+                                </td>
+                                <td class="px-4 py-3 tabular-nums">
+                                    {{ batch.completed_cases }}/{{ batch.total_cases }}
+                                    <Badge class="ml-2" variant="outline">
+                                        {{ batch.status }}
+                                    </Badge>
+                                </td>
+                                <td class="px-4 py-3 tabular-nums">
+                                    <span class="text-green-600">{{ batch.passed_cases }}</span>
+                                    /
+                                    <span class="text-red-600">{{ batch.failed_cases }}</span>
+                                    /
+                                    <span class="text-amber-600">{{ batch.error_cases }}</span>
+                                </td>
+                                <td class="px-4 py-3">
+                                    {{ formatDate(batch.created_at) }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
 
         <section class="overflow-hidden rounded-md border">
             <div class="overflow-x-auto">
