@@ -8,7 +8,7 @@
 
 ## 本次对话变更
 
-新增了 Prompt 评估后台管理页面，并将 `.codex/project-context.md` 移至项目根目录 `project-context.md`，实现跨工具兼容。
+新增了 Prompt 评估后台管理页面，并将 `.codex/project-context.md` 移至项目根目录 `PROJECT-CONTEXT.md`，实现跨工具兼容。
 
 ### Prompt 评估管理页面
 
@@ -508,6 +508,6 @@ php artisan route:list --except-vendor
 然后阅读：
 
 - `AGENTS.md`
-- `project-context.md`
+- `PROJECT-CONTEXT.md`
 
 将此文件视为交接摘要，在做出决策前确认当前工作树的状态。
