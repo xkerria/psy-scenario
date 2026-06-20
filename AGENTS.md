@@ -60,9 +60,11 @@
 - LLM 安全分类通过 `LlmSafetyClassifier` 调用，其 Prompt 模板以 `safety` 类型存储在 `prompt_templates` 表中，走统一的生命周期管理。
 - 分类结果三态：`normal`（正常）、`flagged`（标记继续，不停止训练）、`urgent`（立即 `safety_hold` 终止）。
 - `flagged` 消息正常送入 LLM 生成角色扮演和反馈，但会在前端显示温和提示，并在后台会话详情中标记。
+- `urgent` 消息必须持久化为状态为 `safety_hold` 的 `training_rounds` 记录，用于后台审查；该记录不计入完成轮数。
 - `safety_keywords` 表存储关键词词典，`SafetyKeyword::getActivePatterns()` 带 30 分钟缓存。缓存更新后必须调用 `Cache::forget('safety_keywords:active')`。
 - 关键词可通过后台 `/admin/safety-keywords` CRUD 管理，也可通过 `sail artisan safety:seed-keywords` 命令或后台"AI 重新生成"按钮批量生成。
 - AI 关键词生成通过 `RegenerateSafetyKeywords` Job 异步投递到 `evaluations` 队列，其 Prompt 模板以 `safety_seed` 类型存储在 `prompt_templates` 表中。
+- 安全关键词的 LLM 调用、模板解析、JSON 解析和持久化统一通过 `SafetyKeywordGenerator` 完成。命令、队列任务和 Prompt 评估器不得各自实现第二套生成路径。
 - `FakeTrainingFeedbackGenerator` 不再包含安全分类逻辑——安全分类统一在 `TrainingRoundController::store()` 中完成，反馈生成时消息已通过安全审查。
 - 不要在 `FakeTrainingFeedbackGenerator` 或 `LlmTrainingFeedbackGenerator::parseFeedback()` 中实现第二套安全判断。`parseFeedback()` 的 `safety_level` 始终为 `'normal'`。
 
@@ -81,10 +83,16 @@
 
 - Prompt 模板以数据库 `prompt_templates` 表为准。硬编码在 `TrainingConversationPromptBuilder::FALLBACKS` 中的常量仅作灾难回退（如首次部署、数据丢失），不得作为日常修改 Prompt 的途径。
 - 当前类型：`goals` / `round` / `report` / `safety` / `safety_seed`。每个类型同时只有一个激活模板（`is_active = true`）。通过 `PromptTemplate::markAsActive()` 激活新版本时，同类型其他模板自动停用。
+- `App\PromptType` Enum 是 Prompt 类型值、中文标签和版本前缀的唯一真相源。不得在 `PromptTemplate`、`PromptTestCase`、Controller 或其他类中重新声明 `TYPE_*` 兼容常量、类型数组或标签映射。
+- 类型相关领域方法优先接收 `PromptType`，只在写入数据库字符串字段、查询字段或序列化边界时使用 `$promptType->value`。
 - Prompt 模板版本不可原地覆盖。编辑保存必须创建自动递增的新草稿版本，原版本保持不变。
 - 草稿必须完整通过至少一个真实 LLM 评估批次后才能激活。本地生成器评估仅用于结构和规则基线，不得解锁激活。
 - 模板评估必须绑定明确的 `prompt_template_id`，不得通过临时切换全局激活模板来测试草稿。
 - Prompt 评估任务运行在 Horizon 管理的 Redis `evaluations` 队列，避免占用用户训练的 `training` Worker。
+- 每种 Prompt 类型通过一个实现 `PromptTypeEvaluator` 的 Evaluator 定义生成与验证逻辑，并通过 `PromptTypeEvaluatorRegistry` 解析。新增类型时必须新增 Enum case、Evaluator、注册项和测试案例；不得在 Command 或 Runner 中恢复按类型分支的 `match`。
+- `PromptEvaluationRunner` 是命令行和队列任务执行、验证、持久化评估结果及更新批次统计的共同入口。`RunPromptEvaluationCase` 不得通过 `Artisan::call()` 间接调用 `prompt:evaluate`。
+- 真实评估必须复用对应生产服务并显式传入待评估草稿模板；不得在 Evaluator 中复制 LLM 传输、模板解析或 JSON 解析逻辑。确定性本地基线不得调用 LLM，也不得写入生产业务表。
+- 同一评估批次、测试案例和 `run_index` 的执行必须幂等，队列重试不得重复创建运行记录或累计批次计数。
 - 激活模板不得归档或删除。已被训练会话或训练轮次引用、或已有后续派生版本的模板只能归档。
 - 未被训练引用、没有后续版本且没有处理中评估批次的非激活模板可以永久删除；若存在已完成评估历史，删除时必须同步清理关联评估批次和运行记录，并在 UI 中明确提示清理数量。
 - 仍有处理中评估批次的模板不得删除。已归档模板保持只读，不得创建新版本、运行评估或激活；恢复后方可继续操作。
