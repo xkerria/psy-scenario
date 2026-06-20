@@ -1,26 +1,59 @@
 # PsyScenario Project Context
 
-Last updated: 2026-06-19
-Latest reviewed commit: `4137f5e feat: 增加后台训练会话管理与异步 AI 反馈`
+Last updated: 2026-06-20
+Current branch: `multi-round-training`
+Base commit before this feature: `9749f0d feat: 接入 Horizon 队列监控与失败任务管理`
 
 ## Project Goal
 
-This is a Laravel 13 + Inertia Vue 3 application for AI-assisted psychological skill training.
+PsyScenario is a Laravel 13 + Inertia Vue 3 application for AI-assisted psychological communication-skill training.
 
-The current product direction is a usable communication training MVP with anonymous learner workflows, configurable real LLM providers, asynchronous feedback generation, and authenticated operational views.
+The current product is a conversational training MVP: anonymous learners select a scenario and psychological concern, AI generates contextual goals, the learner completes bounded multi-round roleplay, and the system produces per-round coaching plus a final report.
 
 ## Current Handoff Snapshot
 
-The latest conversation completed and committed the first operational AI training workflow:
+This conversation replaced the previous form-based, single-feedback workflow with a ChatGPT-style multi-round training flow:
 
-- LLM providers are configurable from the backend, including common presets and custom OpenAI-compatible providers.
-- Anonymous training submissions now dispatch real AI feedback generation through the queue.
-- The learner result page polls during processing and handles ready, failed, completed, and safety hold states.
-- Authenticated, verified users can browse and inspect training sessions from the backend.
-- The dashboard now uses real session and provider data instead of placeholder content.
-- The feature commit is `4137f5e`.
+- The system first presents scenario options.
+- After scenario selection, the learner selects a psychological concern.
+- AI generates contextual communication-goal options.
+- After goal selection, AI summarizes the scenario, concern, and goal and starts roleplay.
+- Every learner message receives a roommate-role response plus separate structured coach feedback.
+- Each completed round includes a 0–10 score, five dimension scores, strength, improvement, and next hint.
+- The learner may stop voluntarily, or training stops automatically after the session reaches its snapshotted maximum round count.
+- Final reports are generated asynchronously from the bounded complete conversation.
+- Authenticated backend users can configure the default maximum rounds and inspect complete conversations.
 
-The working tree was clean immediately after that feature commit. Always verify this again at the start of the next conversation.
+A production-like stuck-processing incident was also diagnosed and fixed:
+
+- A long-lived queue worker retained an older loaded `TrainingSession` class after code changed.
+- `GenerateTrainingGoals` referenced a new status constant unavailable in the stale worker.
+- Its failure callback hit the same stale constant, so the session never entered a terminal state and the frontend polled indefinitely.
+- Processing states now expire and become retryable or interactive.
+- Horizon workers must be terminated and restarted after every deployment or code update.
+
+Laravel Horizon was then added as the queue operations layer:
+
+- Queue processing moved from the database driver to Redis.
+- Goal, round, and report jobs now use the dedicated `training` queue.
+- Each job exposes Horizon tags for its training session or round and operation type.
+- The Horizon dashboard provides throughput, runtime, pending-job, and failure visibility.
+- Horizon's built-in failed-job tooling provides details, retry, batch retry, and deletion operations.
+- The dashboard is available only to authenticated, verified backend users.
+- The backend sidebar includes a queue-monitor entry that performs a full-page Inertia redirect to Horizon.
+- Sail now starts a dedicated, restartable Horizon container.
+- Metrics are snapshotted every five minutes and database failed-job records older than seven days are pruned daily.
+
+Authenticated LLM provider connection testing was then added and stabilized:
+
+- Authenticated, verified backend users can test the last saved API key, Base URL, and active model without resubmitting credentials to the browser.
+- The endpoint reuses the existing provider client manager, supports OpenAI-compatible and Anthropic transports, and is rate limited to ten requests per minute.
+- Health checks use a fixed, non-sensitive prompt and a 128-token output budget so reasoning models such as DeepSeek can still return visible final content.
+- Success responses show provider, model, and duration. Failures return only a localized safe message and sanitized error classification.
+- Connection tests do not create normal `llm_calls` diagnostic rows and never log API keys, upstream response bodies, prompts, or raw model output.
+- Saved API keys remain absent from frontend props and input values. The UI shows only a masked preview and requires a new value to replace the saved key.
+- Inertia standalone HTTP error payloads are normalized even when an error response arrives as a JSON string, and rejected submissions are caught so the page no longer renders an empty error alert or emits an unhandled promise rejection.
+- The saved DeepSeek configuration was exercised through the application action and returned a successful connection result after increasing the health-check output budget from 16 to 128 tokens.
 
 ## Technical Stack
 
@@ -31,269 +64,294 @@ The working tree was clean immediately after that feature commit. Always verify 
 - Tailwind CSS v4
 - Laravel Fortify
 - Laravel Wayfinder
+- Laravel Horizon v5
 - Pest 4
-- Laravel Sail / MySQL for local app runtime
+- Laravel Sail / MySQL for local runtime
 - SQLite in-memory for tests
 
 Use Laravel Boost documentation search before Laravel ecosystem code changes, as required by `AGENTS.md`.
 
 ## Durable Project Decisions
 
-- Do not use default auto-increment primary keys for application data. Use Laravel native ULIDs.
-- `User` and business models should use `HasUlids`.
-- Anonymous training pages are front-facing application pages. They must not be rendered inside the backend `AppLayout`.
-- Backend/admin pages include `dashboard`, `settings/*`, `llm-providers`, and `admin/training-sessions/*`.
-- Route calls from Vue should use Wayfinder imports from `@/actions` or `@/routes`, not hardcoded URLs.
-- LLM integration should be provider-configurable. Avoid hardcoding the product to one vendor such as DeepSeek.
-- LLM API keys must not be displayed in full and must be encrypted at rest.
-- Training feedback generation is asynchronous and requires an active queue worker outside the test environment.
-- LLM diagnostics must remain privacy-safe and must not store prompts, learner text, API keys, or raw model responses.
-- Backend routes currently mean authenticated and email-verified access; no role or permission system exists yet.
+- Application data uses Laravel native ULIDs instead of auto-increment IDs.
+- Anonymous training pages do not use the backend `AppLayout`.
+- Backend routes currently use only the `auth` and `verified` boundary; there is no role or permission model.
+- Vue route calls use Wayfinder imports from `@/actions` or `@/routes`.
+- LLM providers remain configurable and must not be hardcoded to one vendor.
+- LLM API keys use encrypted casts and are never displayed in full.
+- LLM diagnostics store provider, model, status, latency, token counts, and sanitized error classification only.
+- Prompts, learner responses, API keys, and raw model output must not be written to diagnostic logs.
+- Goal, round, and report generation are queue-backed and dispatched after database commit.
+- The deterministic local generator remains the fallback for missing configuration, transport errors, or invalid structured output.
+- Every session snapshots `max_rounds` when created; later setting changes do not affect existing sessions.
+- A round counts only after both roleplay response and coach feedback are persisted.
+- Urgent safety content immediately stops roleplay without consuming a round.
+- Conversation rounds are separate `training_rounds` records, not one large JSON field.
+- Processing states expire after `TRAINING_PROCESSING_TIMEOUT`, defaulting to 120 seconds.
+- Horizon workers are long-lived and must be terminated with `php artisan horizon:terminate` after deployments so the process manager reloads current code.
+- Laravel Horizon monitors the Redis-backed `training` queue, exposes authenticated failed-job retry tooling, and records queue metrics.
+- Horizon metrics snapshot every five minutes, and database failed-job records older than seven days are pruned daily.
+- Saved LLM API keys are write-only from the browser's perspective; settings pages expose only a masked preview.
+- Provider connection tests operate only on persisted configuration, use sanitized structured responses, and do not write normal LLM call diagnostics.
 
-## Completed Modules
+## Multi-round Training Flow
 
-### ULID Foundation
-
-- `users.id` uses ULID.
-- Related session user IDs use `foreignUlid`.
-- `app/Models/User.php` uses `HasUlids`.
-- Profile validation accepts string ULID user IDs.
-
-### Anonymous Training MVP
-
-Routes:
+### Routes
 
 - `GET /training`
 - `POST /training/sessions`
 - `GET /training/sessions/{trainingSession}`
-- `PATCH /training/sessions/{trainingSession}`
+- `PATCH /training/sessions/{trainingSession}/concern`
+- `PATCH /training/sessions/{trainingSession}/goal`
+- `POST /training/sessions/{trainingSession}/rounds`
+- `POST /training/sessions/{trainingSession}/stop`
+- `POST /training/sessions/{trainingSession}/retry`
 
-Key backend files:
+### Session States
 
-- `app/Models/TrainingTopic.php`
-- `app/Models/TrainingScenario.php`
+Interactive:
+
+- `selecting_concern`
+- `selecting_goal`
+- `training`
+
+Processing:
+
+- `generating_goals`
+- `round_processing`
+- `report_processing`
+
+Terminal:
+
+- `completed`
+- `failed`
+- `safety_hold`
+
+### End Reasons
+
+- `user_stopped`
+- `round_limit`
+- `safety_hold`
+
+### Key Backend Files
+
 - `app/Models/TrainingSession.php`
-- `app/Actions/Training/EnsureDefaultTrainingCatalog.php`
-- `app/Services/Training/FakeTrainingFeedbackGenerator.php`
+- `app/Models/TrainingRound.php`
+- `app/Models/TrainingSetting.php`
+- `app/Http/Controllers/Training/TrainingSessionController.php`
+- `app/Http/Controllers/Training/TrainingSessionConcernController.php`
+- `app/Http/Controllers/Training/TrainingSessionGoalController.php`
+- `app/Http/Controllers/Training/TrainingRoundController.php`
+- `app/Http/Controllers/Training/StopTrainingSessionController.php`
+- `app/Http/Controllers/Training/RetryTrainingSessionController.php`
+- `app/Actions/Training/RecoverStaleTrainingSession.php`
+- `app/Jobs/GenerateTrainingGoals.php`
+- `app/Jobs/GenerateTrainingRound.php`
+- `app/Jobs/GenerateTrainingReport.php`
+- `app/Services/Training/LlmTrainingConversationGenerator.php`
+- `app/Services/Training/FakeTrainingConversationGenerator.php`
+- `app/Services/Training/TrainingConversationPromptBuilder.php`
 - `app/Services/Training/TrainingSafetyClassifier.php`
-- `app/Services/Training/TrainingReportBuilder.php`
-- `app/Contracts/TrainingFeedbackGenerator.php`
 
-Key frontend files:
+### Key Frontend Files
 
 - `resources/js/pages/training/Index.vue`
 - `resources/js/pages/training/Show.vue`
-- `resources/js/pages/Welcome.vue`
+
+### Prompt Versions
+
+- Goal generation: `dorm-goals-v1`
+- Roleplay and round feedback: `dorm-roleplay-v1`
+- Final report: `dorm-report-v1`
+
+## Stale Processing Recovery
+
+`app/Actions/Training/RecoverStaleTrainingSession.php` runs when a learner views or polls a session.
+
+- Stale `generating_goals` becomes `failed` with a retry option.
+- Stale `report_processing` becomes `failed` with a retry option.
+- Stale `round_processing` marks the processing round as failed and returns the session to `training`.
+- `POST /training/sessions/{trainingSession}/retry` only redispatches valid failed goal or report work.
+- Failed or retried rounds do not consume the round limit.
+
+## Queue Monitoring and Failed Jobs
+
+Horizon manages the Redis-backed `training` queue.
+
+Key files:
+
+- `config/horizon.php`
+- `config/queue.php`
+- `app/Providers/HorizonServiceProvider.php`
+- `app/Http/Controllers/QueueMonitorController.php`
+- `compose.yaml`
+- `routes/console.php`
+- `tests/Feature/HorizonAccessTest.php`
 
 Behavior:
 
-- Anonymous users can select a scenario, concern, goal, and original response.
-- Normal sessions dispatch real LLM feedback generation to the configured queue.
-- The result page polls while feedback is processing and presents explicit processing, ready, failed, and safety hold states.
-- Users can rewrite their response and receive a training report.
-- High-risk content is diverted to a safety hold state.
+- `GET /queue-monitor` is an authenticated, verified application shortcut to `/horizon`.
+- Inertia requests use `Inertia::location()` so navigation performs a full browser load into Horizon's non-Inertia dashboard.
+- Horizon routes themselves use `web`, `auth`, and `verified` middleware plus the `viewHorizon` gate.
+- The `training` supervisor uses Redis, automatic balancing, two attempts, a 60-second worker timeout, and backoff delays of 1 and 5 seconds.
+- Production may scale the training supervisor to five processes; local Sail may scale to three.
+- Training jobs retain their own two-attempt, 45-second timeout, and unique-job behavior.
+- Redis `retry_after` remains 90 seconds, safely above the Horizon timeout.
+- `horizon:snapshot` runs every five minutes.
+- `queue:prune-failed --hours=168` runs daily without overlapping.
+- The Sail `horizon` service waits for healthy MySQL and Redis services and restarts unless stopped.
+- A historical failed database-queue job from before the Redis migration remains present and was intentionally not retried or deleted automatically.
 
-### Frontend Layout Split
+Operational commands:
 
-`resources/js/app.ts` sets:
+```bash
+./vendor/bin/sail artisan horizon:status
+./vendor/bin/sail artisan queue:failed
+./vendor/bin/sail artisan horizon:forget <failed-job-id>
+./vendor/bin/sail exec horizon php artisan horizon:terminate
+```
 
-- `Welcome` and `training/*` pages: no backend layout.
-- `auth/*`: auth layout.
-- `settings/*`: backend app layout plus settings layout.
-- Other pages: backend app layout.
+## Training Settings
 
-This prevents anonymous training pages from appearing inside the management UI.
+Routes:
 
-### Backend LLM Provider Configuration
+- `GET /training-settings`
+- `PATCH /training-settings`
+
+Key files:
+
+- `app/Http/Controllers/TrainingSettingController.php`
+- `app/Http/Requests/UpdateTrainingSettingRequest.php`
+- `app/Models/TrainingSetting.php`
+- `resources/js/pages/training-settings/Edit.vue`
+- `config/training.php`
+
+Behavior:
+
+- Authenticated, verified users configure a default maximum round count from 1 to 20.
+- The default is 5 rounds.
+- Each new session copies the current value into `training_sessions.max_rounds`.
+
+## LLM Integration
+
+- OpenAI, Gemini, Qwen, DeepSeek, Doubao, and custom providers use OpenAI-compatible Chat Completions.
+- Anthropic uses the Messages API.
+- Structured outputs are schema-validated separately for goals, rounds, and reports.
+- Invalid output or provider failure falls back to the deterministic local conversation generator.
+- LLM call logging remains privacy-safe.
+
+### Provider Connection Testing
 
 Route:
 
-- `GET /llm-providers`
-- `POST /llm-providers`
-- `PATCH /llm-providers/{llmProvider}`
-- `PATCH /llm-providers/{llmProvider}/default`
+- `POST /llm-providers/{llmProvider}/test-connection`
 
 Key files:
 
-- `app/Models/LlmProvider.php`
-- `app/Actions/Llm/EnsureDefaultLlmProviders.php`
-- `app/Http/Controllers/LlmProviderController.php`
-- `app/Http/Controllers/DefaultLlmProviderController.php`
-- `app/Http/Requests/LlmProvider/UpdateLlmProviderRequest.php`
-- `app/Http/Requests/LlmProvider/StoreLlmProviderRequest.php`
+- `app/Actions/Llm/TestLlmProviderConnection.php`
+- `app/Data/Llm/LlmConnectionTestResult.php`
+- `app/Http/Controllers/TestLlmProviderConnectionController.php`
 - `resources/js/pages/llm-providers/Index.vue`
-- `database/migrations/2026_06_16_080620_create_llm_providers_table.php`
-- `database/migrations/2026_06_16_101923_add_configuration_fields_to_llm_providers_table.php`
-
-Supported provider records:
-
-- OpenAI
-- Claude / Anthropic
-- Gemini / Google
-- Qwen / 通义千问
-- DeepSeek
-- Doubao / 豆包
+- `tests/Feature/LlmProviderSettingsTest.php`
 
 Behavior:
 
-- API key uses Laravel `encrypted` cast.
-- API key is never sent to the frontend in full.
-- The page displays only whether the key is configured and a short suffix preview.
-- Saving with a blank API key keeps the existing credential.
-- Setting a default provider also enables it and clears other defaults.
-- Providers have editable comma-separated supported model lists and one selected active model.
-- Custom OpenAI-compatible providers can be created.
+- The route is inside the existing `auth` and `verified` group and has a `throttle:10,1` middleware.
+- The test rejects missing saved API keys, Base URLs, or models before sending an upstream request.
+- The health check sends a fixed `Reply with OK only.` request through the existing `LlmClientManager`.
+- Configuration errors return HTTP 400. Sanitized provider or transport failures return HTTP 502.
+- Failure categories include authentication failure, missing endpoint or model, rate limiting, provider outage, connection failure, and invalid response.
+- The frontend blocks testing while provider edits are unsaved and tells the user to save first.
+- The API key input intentionally remains empty after save. Its placeholder displays the masked saved-key preview, while the adjacent badge reports only whether a key is saved.
 
-### Real LLM Training Feedback
-
-Key files:
-
-- `app/Contracts/LlmClient.php`
-- `app/Data/Llm/LlmChatRequest.php`
-- `app/Data/Llm/LlmChatResponse.php`
-- `app/Data/Training/TrainingFeedbackResult.php`
-- `app/Services/Llm/OpenAiCompatibleClient.php`
-- `app/Services/Llm/AnthropicClient.php`
-- `app/Services/Llm/LlmClientManager.php`
-- `app/Services/Training/LlmTrainingFeedbackGenerator.php`
-- `app/Services/Training/TrainingFeedbackPromptBuilder.php`
-- `app/Models/LlmCall.php`
-- `database/migrations/2026_06_19_094943_create_llm_calls_table.php`
-
-Behavior:
-
-- OpenAI, Gemini, Qwen, DeepSeek, Doubao, and custom providers use the OpenAI-compatible Chat Completions protocol.
-- Anthropic uses the Messages API with its required headers and response shape.
-- The active enabled default provider generates structured Chinese communication feedback.
-- Responses are schema-validated before being shown or recorded as successful.
-- Missing configuration, request errors, and invalid output automatically fall back to the local rule generator.
-- LLM call logs store provider, model, status, latency, token counts, and error type only. Prompts, learner text, API keys, and model output are not logged.
-- Runtime controls are available through `LLM_CONNECT_TIMEOUT`, `LLM_TIMEOUT`, and `LLM_MAX_TOKENS`.
-- Prompt version is `dorm-feedback-v2`.
-
-### Asynchronous Feedback Generation
-
-Key files:
-
-- `app/Jobs/GenerateTrainingFeedback.php`
-- `database/migrations/2026_06_19_101627_add_feedback_processing_fields_to_training_sessions_table.php`
-- `resources/js/pages/training/Show.vue`
-
-Behavior:
-
-- Normal training submissions are created with `processing` status and dispatch `GenerateTrainingFeedback` after the database transaction commits.
-- The unique queued job records processing start and completion timestamps, retries transient failures, and stores a user-safe failure message after exhausting attempts.
-- Feedback statuses are `processing`, `feedback_ready`, `feedback_failed`, `safety_hold`, and `completed`.
-- The anonymous result page polls only while a session is processing and stops automatically after reaching a terminal state.
-- Rewritten responses can only be submitted after feedback reaches `feedback_ready`.
-
-### Backend Training Session Management
+## Backend Management
 
 Routes:
 
 - `GET /admin/training-sessions`
 - `GET /admin/training-sessions/{trainingSession}`
 
-Key files:
+The backend list supports status, scenario, and ID-prefix filters. The detail page shows:
 
-- `app/Http/Controllers/Admin/TrainingSessionController.php`
-- `app/Http/Requests/Admin/IndexTrainingSessionRequest.php`
-- `resources/js/pages/admin/training-sessions/Index.vue`
-- `resources/js/pages/admin/training-sessions/Show.vue`
+- Scenario, concern, and selected goal
+- Completed and maximum rounds
+- Full learner and roommate-role conversation
+- Per-round coach scores and feedback
+- Final report
+- Privacy-safe LLM call diagnostics
 
-Behavior:
+The dashboard uses the current multi-round status set for processing counts and labels.
 
-- Authenticated, verified backend users can browse paginated training sessions.
-- The list supports status, scenario, and session ID prefix filters and displays aggregate status counts.
-- The detail page shows inputs, generated feedback, rewritten report, processing metadata, and privacy-safe LLM call diagnostics.
-- The backend dashboard now displays live session statistics, the active LLM provider, and recent sessions.
-- The current route boundary is management-oriented but is not role-based authorization.
+## Database Changes
 
-### Expanded Training Catalog
+- `database/migrations/2026_06_19_110336_create_training_rounds_table.php`
+- `database/migrations/2026_06_19_110336_create_training_settings_table.php`
+- `database/migrations/2026_06_19_110337_add_multi_round_fields_to_training_sessions_table.php`
 
-- Dormitory training catalog version is now 2.
-- Seven scenarios cover noise, cleaning, personal belongings, lights and temperature, visitors and privacy, shared expenses, and video calls.
-- Seven psychological concerns and seven communication goals are available.
-- Each scenario provides a contextual response starter in the frontend.
+The full migration set was verified successfully with SQLite.
 
 ## Tests
 
 Important test files:
 
 - `tests/Feature/TrainingFlowTest.php`
-- `tests/Unit/FakeTrainingFeedbackGeneratorTest.php`
-- `tests/Feature/LlmProviderSettingsTest.php`
+- `tests/Feature/MultiRoundTrainingFlowTest.php`
+- `tests/Feature/TrainingSettingTest.php`
 - `tests/Feature/LlmTrainingFeedbackTest.php`
-- `tests/Feature/GenerateTrainingFeedbackJobTest.php`
 - `tests/Feature/AdminTrainingSessionTest.php`
 - `tests/Feature/DashboardTest.php`
-- Existing auth/settings tests remain relevant.
+- `tests/Feature/HorizonAccessTest.php`
+- Existing authentication and settings tests remain relevant.
 
-Typical verification commands:
+Latest verification:
 
-```bash
-vendor/bin/pint --dirty --format agent
-php artisan test --compact
-npm run format:check
-npm run lint:check
-npm run types:check
-composer run types:check
-npm run build
-```
+- Pest: 72 passed, 4 skipped, 357 assertions
+- Laravel Pint passed
+- PHPStan passed with zero errors
+- Prettier passed
+- ESLint passed
+- Vue TypeScript check passed
+- Production frontend build passed
+- `git diff --check` passed
+- Known Rolldown `INVALID_ANNOTATION` warnings still originate from `node_modules/reka-ui/node_modules/@vueuse/core`
+- Horizon was started in Sail and reported `Horizon is running`.
+- Unauthenticated HTTP requests to `/horizon` and `/queue-monitor` redirect to login.
 
-Known build note:
-
-- `npm run build` may emit Rolldown `INVALID_ANNOTATION` warnings from `node_modules/reka-ui/node_modules/@vueuse/core/dist/index.js`. The build still succeeds; this is dependency output, not project code.
-- Do not run `npm run build` concurrently with tests that render Inertia pages. The Vite manifest can be replaced while tests are reading it, causing a transient missing font asset error.
-
-Latest verification for commit `4137f5e`:
-
-- Pest: 55 passed, 4 skipped, 259 assertions.
-- Laravel Pint passed.
-- PHPStan passed with zero errors.
-- Prettier check passed.
-- ESLint passed.
-- Vue TypeScript check passed.
-- Production frontend build passed with the known dependency annotation warnings.
-- `GET /training` returned HTTP 200.
-- `GET /admin/training-sessions` redirected unauthenticated requests to `/login`.
-- Browser screenshot verification was not completed because the in-app browser instance was unavailable.
+`composer audit` currently reports three pre-existing medium-severity advisories in Guzzle packages. They were not changed as part of the Horizon feature.
 
 ## Local Runtime Notes
 
-The `.env` is configured for Sail-style MySQL host names:
+The `.env` uses Sail-style MySQL host names:
 
 - `DB_HOST=mysql`
 - `DB_DATABASE=laravel`
 - `DB_USERNAME=sail`
 - `DB_PASSWORD=password`
 
-When using Sail, prefer:
+For Sail:
 
 ```bash
+./vendor/bin/sail up -d
 ./vendor/bin/sail artisan migrate
-./vendor/bin/sail artisan migrate:fresh
 ```
 
-When running artisan directly from the host while Sail containers expose MySQL locally, use:
+The Sail stack starts a dedicated Horizon service automatically. `composer run dev` starts `horizon:listen` for code-aware local queue processing.
+
+After changing queue code while using Sail:
 
 ```bash
-DB_HOST=127.0.0.1 php artisan migrate
+./vendor/bin/sail exec horizon php artisan horizon:terminate
 ```
 
-Do not blindly change `.env` to `127.0.0.1` if the Laravel app is running inside Sail, because the container should use `DB_HOST=mysql`.
+For production, supervise `php artisan horizon` and run `php artisan horizon:terminate` during deployment.
 
-Queue runtime:
+After backend route changes used by Vue:
 
-- `composer run dev` starts `php artisan queue:listen` together with the app server, logs, and Vite.
-- `sail up` starts the application containers but does not start a queue worker by itself.
-- For standalone Sail development, run `./vendor/bin/sail artisan queue:work --sleep=1 --tries=2 --timeout=45`.
-- Production must supervise a persistent queue worker and restart it during deployments.
+```bash
+php artisan wayfinder:generate --with-form --no-interaction
+```
 
-Wayfinder generation:
-
-- After backend route changes used by Vue, run `php artisan wayfinder:generate --with-form --no-interaction`.
-- If direct host execution cannot resolve the Sail MySQL hostname, route generation can use an isolated SQLite connection:
+If host execution cannot resolve the Sail MySQL hostname:
 
 ```bash
 DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction
@@ -301,17 +359,17 @@ DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --wit
 
 ## Recommended Next Work
 
-- Add an authenticated provider connection test button with a short diagnostic response.
-- Add an admin-only LLM call metrics page based on `llm_calls`.
-- Add role or permission based authorization before treating backend session data as administrator-only.
-- Add retry or regeneration controls for sessions that reach `feedback_failed`.
-- Add queue monitoring and failed-job operational tooling for deployment.
-- Add prompt evaluation fixtures reviewed by psychology or student-affairs domain experts.
-- Add data retention cleanup for expired training sessions and their cascaded LLM call logs.
+- Configure production Horizon process supervision and alert notification destinations.
+- Review and resolve the current Guzzle security advisories in a dedicated dependency update.
+- Add an authenticated provider connection-test action.
+- Add an LLM call metrics page.
+- Add role or permission authorization before treating backend data as administrator-only.
+- Add psychology or student-affairs reviewed prompt evaluation fixtures.
+- Add retention cleanup for expired sessions, rounds, and LLM call records.
 
 ## New Conversation Checklist
 
-When a new Codex conversation starts, ask it to do this before editing:
+Before editing:
 
 ```bash
 git status --short
@@ -319,19 +377,9 @@ git log --oneline -5
 php artisan route:list --except-vendor
 ```
 
-Then ask it to read:
+Then read:
 
 - `AGENTS.md`
 - `.codex/project-context.md`
 
-For feature work, the new conversation should inspect the actual related files instead of relying only on this summary.
-
-## How To Keep This File Current
-
-After each meaningful commit:
-
-1. Update `Latest reviewed commit`.
-2. Add or adjust completed modules, routes, key files, and durable decisions.
-3. Move obsolete next steps out of `Recommended Next Work`.
-4. Keep transient local state out of this file. Use git and artisan commands to discover live state.
-5. Commit this file with the feature when the context changed, or make a small follow-up docs commit.
+Treat this file as a handoff summary and confirm the current tree before making decisions.

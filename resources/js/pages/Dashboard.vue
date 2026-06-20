@@ -55,9 +55,13 @@ defineOptions({
 });
 
 const statusLabels: Record<string, string> = {
-    processing: 'AI 分析中',
-    feedback_ready: '待改写',
-    feedback_failed: '生成失败',
+    selecting_concern: '选择卡点',
+    generating_goals: '生成目标中',
+    selecting_goal: '选择目标',
+    training: '对话训练中',
+    round_processing: '生成回应中',
+    report_processing: '生成报告中',
+    failed: '处理失败',
     safety_hold: '安全分流',
     completed: '已完成',
 };

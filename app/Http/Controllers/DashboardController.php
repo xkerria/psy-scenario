@@ -24,7 +24,7 @@ class DashboardController extends Controller
             'stats' => [
                 'total' => $total,
                 'today' => TrainingSession::query()->whereDate('created_at', today())->count(),
-                'processing' => TrainingSession::query()->where('status', TrainingSession::STATUS_PROCESSING)->count(),
+                'processing' => TrainingSession::query()->whereIn('status', TrainingSession::PROCESSING_STATUSES)->count(),
                 'completed' => $completed,
                 'completion_rate' => $total > 0 ? (int) round(($completed / $total) * 100) : 0,
                 'safety_hold' => TrainingSession::query()->where('status', TrainingSession::STATUS_SAFETY_HOLD)->count(),

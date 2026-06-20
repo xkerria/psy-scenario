@@ -2,14 +2,13 @@
 
 namespace App\Http\Controllers\Training;
 
+use App\Actions\Training\RecoverStaleTrainingSession;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Training\StoreTrainingSessionRequest;
-use App\Http\Requests\Training\UpdateTrainingSessionRequest;
-use App\Jobs\GenerateTrainingFeedback;
+use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
-use App\Services\Training\TrainingReportBuilder;
-use App\Services\Training\TrainingSafetyClassifier;
+use App\Models\TrainingSetting;
 use App\Support\Training\DormitoryTrainingContent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,38 +21,27 @@ class TrainingSessionController extends Controller
 {
     private const VISITOR_COOKIE = 'training_visitor_id';
 
-    public function store(
-        StoreTrainingSessionRequest $request,
-        TrainingSafetyClassifier $safetyClassifier,
-    ): RedirectResponse {
-        $validated = $request->validated();
+    public function store(StoreTrainingSessionRequest $request): RedirectResponse
+    {
         $scenario = TrainingScenario::query()
             ->with('topic')
-            ->whereKey($validated['scenario_id'])
+            ->whereKey($request->validated('scenario_id'))
             ->firstOrFail();
 
         $visitorId = $this->visitorId($request);
         $deleteToken = Str::random(48);
-        $safetyLevel = $safetyClassifier->classify($validated['original_response']);
+        $setting = TrainingSetting::current();
 
         $trainingSession = TrainingSession::query()->create([
             'visitor_id' => $visitorId,
             'training_topic_id' => $scenario->training_topic_id,
             'training_scenario_id' => $scenario->id,
             'delete_token_hash' => hash('sha256', $deleteToken),
-            'status' => $safetyLevel === 'normal'
-                ? TrainingSession::STATUS_PROCESSING
-                : TrainingSession::STATUS_SAFETY_HOLD,
-            'concern' => $validated['concern'],
-            'goal' => $validated['goal'],
-            'original_response' => $validated['original_response'],
-            'safety_level' => $safetyLevel,
+            'status' => TrainingSession::STATUS_SELECTING_CONCERN,
+            'safety_level' => 'normal',
+            'max_rounds' => $setting->max_rounds,
             'expires_at' => now()->addDays(30),
         ]);
-
-        if ($safetyLevel === 'normal') {
-            GenerateTrainingFeedback::dispatch($trainingSession->id)->afterCommit();
-        }
 
         Cookie::queue(self::VISITOR_COOKIE, $visitorId, 60 * 24 * 30);
 
@@ -62,39 +50,20 @@ class TrainingSessionController extends Controller
             ->with('deleteToken', $deleteToken);
     }
 
-    public function show(Request $request, TrainingSession $trainingSession): Response
-    {
+    public function show(
+        Request $request,
+        TrainingSession $trainingSession,
+        RecoverStaleTrainingSession $recoverStaleTrainingSession,
+    ): Response {
         $this->authorizeVisitor($request, $trainingSession);
 
-        $trainingSession->load(['topic', 'scenario']);
+        $trainingSession = $recoverStaleTrainingSession($trainingSession);
+        $trainingSession->load(['topic', 'scenario', 'rounds']);
 
         return Inertia::render('training/Show', [
             'trainingSession' => $this->serializeTrainingSession($trainingSession),
+            'concerns' => DormitoryTrainingContent::concerns(),
         ]);
-    }
-
-    public function update(
-        UpdateTrainingSessionRequest $request,
-        TrainingSession $trainingSession,
-        TrainingReportBuilder $reportBuilder,
-    ): RedirectResponse {
-        $this->authorizeVisitor($request, $trainingSession);
-
-        if ($trainingSession->status !== TrainingSession::STATUS_FEEDBACK_READY) {
-            abort(422, '当前训练暂时不能提交改写。');
-        }
-
-        $trainingSession->load(['topic', 'scenario']);
-        $trainingSession->forceFill([
-            'rewritten_response' => $request->validated('rewritten_response'),
-            'status' => TrainingSession::STATUS_COMPLETED,
-            'completed_at' => now(),
-        ]);
-        $trainingSession->forceFill([
-            'report' => $reportBuilder->build($trainingSession),
-        ])->save();
-
-        return redirect()->route('training.sessions.show', $trainingSession);
     }
 
     private function visitorId(Request $request): string
@@ -118,6 +87,8 @@ class TrainingSessionController extends Controller
      */
     private function serializeTrainingSession(TrainingSession $trainingSession): array
     {
+        $goalOption = collect($trainingSession->goal_options)->firstWhere('value', $trainingSession->goal);
+
         return [
             'id' => $trainingSession->id,
             'status' => $trainingSession->status,
@@ -134,17 +105,34 @@ class TrainingSessionController extends Controller
             'concern' => $trainingSession->concern,
             'concern_label' => DormitoryTrainingContent::concerns()[$trainingSession->concern] ?? $trainingSession->concern,
             'goal' => $trainingSession->goal,
-            'goal_label' => DormitoryTrainingContent::goals()[$trainingSession->goal] ?? $trainingSession->goal,
-            'original_response' => $trainingSession->original_response,
-            'rewritten_response' => $trainingSession->rewritten_response,
-            'feedback' => $trainingSession->feedback,
+            'goal_label' => is_array($goalOption) ? $goalOption['label'] : $trainingSession->goal,
+            'goal_options' => $trainingSession->goal_options ?? [],
+            'opening_message' => $trainingSession->opening_message,
+            'max_rounds' => $trainingSession->max_rounds,
+            'completed_rounds' => $trainingSession->completed_rounds,
+            'end_reason' => $trainingSession->end_reason,
+            'rounds' => $trainingSession->rounds->map(fn (TrainingRound $round): array => [
+                'id' => $round->id,
+                'round_number' => $round->round_number,
+                'status' => $round->status,
+                'user_message' => $round->user_message,
+                'roleplay_response' => $round->roleplay_response,
+                'coach_feedback' => $round->coach_feedback,
+                'error' => $round->error,
+                'generated_at' => $round->generated_at?->toISOString(),
+            ])->values(),
             'report' => $trainingSession->report,
             'feedback_provider' => $trainingSession->feedback_provider,
             'feedback_model' => $trainingSession->feedback_model,
             'prompt_version' => $trainingSession->prompt_version,
             'feedback_error' => $trainingSession->feedback_error,
-            'feedback_started_at' => $trainingSession->feedback_started_at?->toISOString(),
-            'feedback_generated_at' => $trainingSession->feedback_generated_at?->toISOString(),
+            'can_retry' => $trainingSession->status === TrainingSession::STATUS_FAILED
+                && (
+                    ($trainingSession->concern !== null && $trainingSession->goal_options === null)
+                    || ($trainingSession->end_reason !== null && $trainingSession->report === null)
+                ),
+            'report_started_at' => $trainingSession->report_started_at?->toISOString(),
+            'report_generated_at' => $trainingSession->report_generated_at?->toISOString(),
         ];
     }
 }

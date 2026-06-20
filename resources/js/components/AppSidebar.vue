@@ -4,8 +4,10 @@ import {
     BookOpen,
     Bot,
     FolderGit2,
+    Gauge,
     LayoutGrid,
     MessagesSquare,
+    Settings2,
 } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -20,9 +22,10 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { dashboard } from '@/routes';
+import { dashboard, queueMonitor } from '@/routes';
 import { index as trainingSessionsIndex } from '@/routes/admin/training-sessions';
 import { index as llmProvidersIndex } from '@/routes/llm-providers';
+import { edit as trainingSettingsEdit } from '@/routes/training-settings';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
@@ -40,6 +43,16 @@ const mainNavItems: NavItem[] = [
         title: 'LLM Providers',
         href: llmProvidersIndex(),
         icon: Bot,
+    },
+    {
+        title: '训练设置',
+        href: trainingSettingsEdit(),
+        icon: Settings2,
+    },
+    {
+        title: '队列监控',
+        href: queueMonitor(),
+        icon: Gauge,
     },
 ];
 

@@ -34,8 +34,6 @@ class TrainingController extends Controller
                 'response_starter' => collect(DormitoryTrainingContent::scenarios())
                     ->firstWhere('slug', $scenario->slug)['response_starter'] ?? '',
             ])->values(),
-            'concerns' => DormitoryTrainingContent::concerns(),
-            'goals' => DormitoryTrainingContent::goals(),
             'aiProvider' => $activeProvider?->hasApiKey() === true
                 ? $activeProvider->name
                 : null,

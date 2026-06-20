@@ -73,9 +73,24 @@ test('authenticated users can view full training session details', function () {
     $this->withoutVite();
     $user = User::factory()->create();
     $trainingSession = createAdminVisibleTrainingSession([
-        'rewritten_response' => '十二点以后可以尽量小声一点吗？',
         'status' => TrainingSession::STATUS_COMPLETED,
+        'completed_rounds' => 1,
+        'end_reason' => TrainingSession::END_REASON_USER_STOPPED,
         'completed_at' => now(),
+    ]);
+
+    $trainingSession->rounds()->create([
+        'round_number' => 1,
+        'status' => 'completed',
+        'user_message' => '你能不能小声一点？',
+        'roleplay_response' => '你希望几点以后安静？',
+        'coach_feedback' => [
+            'score' => 7,
+            'strength' => '提出了请求。',
+            'improvement' => '补充影响。',
+            'next_hint' => '说明具体时间。',
+            'dimensions' => [],
+        ],
     ]);
 
     $trainingSession->llmCalls()->create([
@@ -94,7 +109,7 @@ test('authenticated users can view full training session details', function () {
             ->component('admin/training-sessions/Show')
             ->where('trainingSession.id', $trainingSession->id)
             ->where('trainingSession.original_response', '你能不能小声一点？')
-            ->where('trainingSession.feedback.strength', '表达了影响。')
+            ->where('trainingSession.rounds.0.coach_feedback.score', 7)
             ->has('trainingSession.llm_calls', 1),
         );
 });

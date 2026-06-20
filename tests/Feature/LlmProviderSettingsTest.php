@@ -1,9 +1,12 @@
 <?php
 
 use App\Actions\Llm\EnsureDefaultLlmProviders;
+use App\Models\LlmCall;
 use App\Models\LlmProvider;
 use App\Models\User;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('guests are redirected from llm provider settings', function () {
@@ -165,4 +168,113 @@ test('setting a default provider enables it and clears the previous default', fu
     expect($openAi->refresh()->is_default)->toBeFalse()
         ->and($deepSeek->refresh()->is_default)->toBeTrue()
         ->and($deepSeek->is_enabled)->toBeTrue();
+});
+
+test('guests cannot test an llm provider connection', function () {
+    app(EnsureDefaultLlmProviders::class)();
+    $provider = LlmProvider::query()->firstOrFail();
+
+    $this->post(route('llm-providers.test-connection', $provider))
+        ->assertRedirect(route('login'));
+});
+
+test('authenticated users can test a saved OpenAI-compatible provider connection', function () {
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://api.example.test/v1/chat/completions' => Http::response([
+            'choices' => [
+                ['message' => ['content' => 'OK']],
+            ],
+            'usage' => [
+                'prompt_tokens' => 12,
+                'completion_tokens' => 1,
+            ],
+        ]),
+    ]);
+
+    $provider = LlmProvider::query()->create([
+        'provider' => LlmProvider::PROVIDER_DEEPSEEK,
+        'name' => 'DeepSeek Test',
+        'api_key' => 'secret-key',
+        'base_url' => 'https://api.example.test/v1',
+        'default_model' => 'deepseek-test',
+        'supported_models' => ['deepseek-test'],
+        'is_enabled' => true,
+        'is_default' => true,
+        'is_custom' => false,
+        'priority' => 10,
+    ]);
+
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('llm-providers.test-connection', $provider))
+        ->assertOk()
+        ->assertJson([
+            'successful' => true,
+            'message' => '连接测试成功。',
+            'provider' => 'DeepSeek Test',
+            'model' => 'deepseek-test',
+            'error_code' => null,
+        ])
+        ->assertJsonPath('duration_ms', fn (mixed $duration): bool => is_int($duration) && $duration >= 0);
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.example.test/v1/chat/completions'
+        && $request->hasHeader('Authorization', 'Bearer secret-key')
+        && $request['model'] === 'deepseek-test'
+        && $request['messages'][1]['content'] === 'Reply with OK only.'
+        && $request['max_tokens'] === 128);
+
+    expect(LlmCall::query()->count())->toBe(0);
+});
+
+test('connection test rejects providers without a saved API key without sending a request', function () {
+    Http::preventStrayRequests();
+
+    app(EnsureDefaultLlmProviders::class)();
+    $provider = LlmProvider::query()
+        ->where('provider', LlmProvider::PROVIDER_OPENAI)
+        ->firstOrFail();
+
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('llm-providers.test-connection', $provider))
+        ->assertBadRequest()
+        ->assertJson([
+            'successful' => false,
+            'message' => '请先保存 API Key。',
+            'error_code' => 'missing_api_key',
+        ]);
+
+    Http::assertNothingSent();
+});
+
+test('connection test returns a sanitized authentication failure', function () {
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://api.example.test/v1/chat/completions' => Http::response([
+            'error' => ['message' => 'raw provider credential details'],
+        ], 401),
+    ]);
+
+    $provider = LlmProvider::query()->create([
+        'provider' => LlmProvider::PROVIDER_OPENAI,
+        'name' => 'OpenAI Test',
+        'api_key' => 'invalid-secret',
+        'base_url' => 'https://api.example.test/v1',
+        'default_model' => 'gpt-test',
+        'supported_models' => ['gpt-test'],
+        'is_enabled' => true,
+        'is_default' => true,
+        'is_custom' => false,
+        'priority' => 10,
+    ]);
+
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('llm-providers.test-connection', $provider))
+        ->assertStatus(502)
+        ->assertJson([
+            'successful' => false,
+            'message' => '身份验证失败，请检查 API Key。',
+            'error_code' => 'authentication_failed',
+        ])
+        ->assertDontSee('raw provider credential details')
+        ->assertDontSee('invalid-secret');
 });

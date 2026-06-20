@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IndexTrainingSessionRequest;
+use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Support\Training\DormitoryTrainingContent;
@@ -27,6 +28,10 @@ class TrainingSessionController extends Controller
                 'status',
                 'concern',
                 'goal',
+                'goal_options',
+                'max_rounds',
+                'completed_rounds',
+                'end_reason',
                 'safety_level',
                 'feedback_provider',
                 'feedback_model',
@@ -76,7 +81,7 @@ class TrainingSessionController extends Controller
                 ->get(),
             'stats' => [
                 'total' => TrainingSession::query()->count(),
-                'processing' => TrainingSession::query()->where('status', TrainingSession::STATUS_PROCESSING)->count(),
+                'processing' => TrainingSession::query()->whereIn('status', TrainingSession::PROCESSING_STATUSES)->count(),
                 'completed' => TrainingSession::query()->where('status', TrainingSession::STATUS_COMPLETED)->count(),
                 'safety_hold' => TrainingSession::query()->where('status', TrainingSession::STATUS_SAFETY_HOLD)->count(),
                 'today' => TrainingSession::query()->whereDate('created_at', today())->count(),
@@ -92,6 +97,7 @@ class TrainingSessionController extends Controller
             'topic',
             'scenario',
             'latestLlmCall',
+            'rounds',
             'llmCalls' => fn ($query) => $query->latest()->limit(20),
         ]);
 
@@ -106,6 +112,8 @@ class TrainingSessionController extends Controller
      */
     private function summary(TrainingSession $session): array
     {
+        $goalOption = collect($session->goal_options)->firstWhere('value', $session->goal);
+
         return [
             'id' => $session->id,
             'visitor_id' => $session->visitor_id,
@@ -114,7 +122,10 @@ class TrainingSessionController extends Controller
             'topic' => $session->topic->title,
             'scenario' => $session->scenario->title,
             'concern' => DormitoryTrainingContent::concerns()[$session->concern] ?? $session->concern,
-            'goal' => DormitoryTrainingContent::goals()[$session->goal] ?? $session->goal,
+            'goal' => is_array($goalOption) ? $goalOption['label'] : $session->goal,
+            'completed_rounds' => $session->completed_rounds,
+            'max_rounds' => $session->max_rounds,
+            'end_reason' => $session->end_reason,
             'provider' => $session->feedback_provider,
             'model' => $session->feedback_model,
             'duration_ms' => $session->latestLlmCall?->duration_ms,
@@ -135,13 +146,26 @@ class TrainingSessionController extends Controller
             'scenario_description' => $session->scenario->description,
             'situation_prompt' => $session->scenario->situation_prompt,
             'original_response' => $session->original_response,
-            'rewritten_response' => $session->rewritten_response,
-            'feedback' => $session->feedback,
+            'opening_message' => $session->opening_message,
             'report' => $session->report,
             'prompt_version' => $session->prompt_version,
             'feedback_error' => $session->feedback_error,
             'feedback_started_at' => $session->feedback_started_at?->toISOString(),
+            'report_started_at' => $session->report_started_at?->toISOString(),
+            'report_generated_at' => $session->report_generated_at?->toISOString(),
             'expires_at' => $session->expires_at?->toISOString(),
+            'rounds' => $session->rounds->map(fn (TrainingRound $round): array => [
+                'id' => $round->id,
+                'round_number' => $round->round_number,
+                'status' => $round->status,
+                'user_message' => $round->user_message,
+                'roleplay_response' => $round->roleplay_response,
+                'coach_feedback' => $round->coach_feedback,
+                'error' => $round->error,
+                'provider' => $round->feedback_provider,
+                'model' => $round->feedback_model,
+                'generated_at' => $round->generated_at?->toISOString(),
+            ])->values(),
             'llm_calls' => $session->llmCalls->map(fn ($call): array => [
                 'id' => $call->id,
                 'provider' => $call->provider,
@@ -163,9 +187,13 @@ class TrainingSessionController extends Controller
     private function statusOptions(): array
     {
         return [
-            TrainingSession::STATUS_PROCESSING => 'AI 分析中',
-            TrainingSession::STATUS_FEEDBACK_READY => '待改写',
-            TrainingSession::STATUS_FEEDBACK_FAILED => '生成失败',
+            TrainingSession::STATUS_SELECTING_CONCERN => '选择卡点',
+            TrainingSession::STATUS_GENERATING_GOALS => '生成目标中',
+            TrainingSession::STATUS_SELECTING_GOAL => '选择目标',
+            TrainingSession::STATUS_TRAINING => '对话训练中',
+            TrainingSession::STATUS_ROUND_PROCESSING => '生成回应中',
+            TrainingSession::STATUS_REPORT_PROCESSING => '生成报告中',
+            TrainingSession::STATUS_FAILED => '处理失败',
             TrainingSession::STATUS_SAFETY_HOLD => '安全分流',
             TrainingSession::STATUS_COMPLETED => '已完成',
         ];

@@ -4,8 +4,16 @@ use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSession
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DefaultLlmProviderController;
 use App\Http\Controllers\LlmProviderController;
+use App\Http\Controllers\QueueMonitorController;
+use App\Http\Controllers\TestLlmProviderConnectionController;
+use App\Http\Controllers\Training\RetryTrainingSessionController;
+use App\Http\Controllers\Training\StopTrainingSessionController;
 use App\Http\Controllers\Training\TrainingController;
+use App\Http\Controllers\Training\TrainingRoundController;
+use App\Http\Controllers\Training\TrainingSessionConcernController;
 use App\Http\Controllers\Training\TrainingSessionController;
+use App\Http\Controllers\Training\TrainingSessionGoalController;
+use App\Http\Controllers\TrainingSettingController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
@@ -16,12 +24,25 @@ Route::post('training/sessions', [TrainingSessionController::class, 'store'])
     ->name('training.sessions.store');
 Route::get('training/sessions/{trainingSession}', [TrainingSessionController::class, 'show'])
     ->name('training.sessions.show');
-Route::patch('training/sessions/{trainingSession}', [TrainingSessionController::class, 'update'])
+Route::patch('training/sessions/{trainingSession}/concern', TrainingSessionConcernController::class)
     ->middleware('throttle:20,1')
-    ->name('training.sessions.update');
+    ->name('training.sessions.concern');
+Route::patch('training/sessions/{trainingSession}/goal', TrainingSessionGoalController::class)
+    ->middleware('throttle:20,1')
+    ->name('training.sessions.goal');
+Route::post('training/sessions/{trainingSession}/rounds', [TrainingRoundController::class, 'store'])
+    ->middleware('throttle:30,1')
+    ->name('training.sessions.rounds.store');
+Route::post('training/sessions/{trainingSession}/stop', StopTrainingSessionController::class)
+    ->middleware('throttle:10,1')
+    ->name('training.sessions.stop');
+Route::post('training/sessions/{trainingSession}/retry', RetryTrainingSessionController::class)
+    ->middleware('throttle:10,1')
+    ->name('training.sessions.retry');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('queue-monitor', QueueMonitorController::class)->name('queue-monitor');
 
     Route::get('admin/training-sessions', [AdminTrainingSessionController::class, 'index'])
         ->name('admin.training-sessions.index');
@@ -35,6 +56,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('llm-providers.update');
     Route::patch('llm-providers/{llmProvider}/default', DefaultLlmProviderController::class)
         ->name('llm-providers.default');
+    Route::post('llm-providers/{llmProvider}/test-connection', TestLlmProviderConnectionController::class)
+        ->middleware('throttle:10,1')
+        ->name('llm-providers.test-connection');
+
+    Route::get('training-settings', [TrainingSettingController::class, 'edit'])
+        ->name('training-settings.edit');
+    Route::patch('training-settings', [TrainingSettingController::class, 'update'])
+        ->name('training-settings.update');
 });
 
 require __DIR__.'/settings.php';
