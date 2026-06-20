@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import {
     BookOpen,
     Bot,
+    FileText,
     FlaskConical,
     FolderGit2,
     Gauge,
@@ -25,6 +26,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard, queueMonitor } from '@/routes';
 import { index as promptEvaluationsIndex } from '@/routes/admin/prompt-evaluations';
+import { index as promptTemplatesIndex } from '@/routes/admin/prompt-templates';
 import { index as trainingSessionsIndex } from '@/routes/admin/training-sessions';
 import { index as llmProvidersIndex } from '@/routes/llm-providers';
 import { edit as trainingSettingsEdit } from '@/routes/training-settings';
@@ -50,6 +52,11 @@ const mainNavItems: NavItem[] = [
         title: '训练设置',
         href: trainingSettingsEdit(),
         icon: Settings2,
+    },
+    {
+        title: 'Prompt 模板',
+        href: promptTemplatesIndex(),
+        icon: FileText,
     },
     {
         title: 'Prompt 评估',

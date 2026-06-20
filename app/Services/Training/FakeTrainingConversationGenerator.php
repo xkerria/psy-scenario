@@ -5,6 +5,7 @@ namespace App\Services\Training;
 use App\Data\Training\TrainingGoalsResult;
 use App\Data\Training\TrainingReportResult;
 use App\Data\Training\TrainingRoundResult;
+use App\Models\PromptTemplate;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Support\Training\DormitoryTrainingContent;
@@ -23,7 +24,7 @@ class FakeTrainingConversationGenerator
             ];
         }
 
-        return new TrainingGoalsResult($goals, 'fake', 'fake-v2', TrainingConversationPromptBuilder::GOALS_VERSION);
+        return new TrainingGoalsResult($goals, 'fake', 'fake-v2', PromptTemplate::activeVersion(PromptTemplate::TYPE_GOALS));
     }
 
     public function round(TrainingSession $trainingSession, TrainingRound $round): TrainingRoundResult
@@ -63,7 +64,7 @@ class FakeTrainingConversationGenerator
             ],
             provider: 'fake',
             model: 'fake-v2',
-            promptVersion: TrainingConversationPromptBuilder::ROUND_VERSION,
+            promptVersion: PromptTemplate::activeVersion(PromptTemplate::TYPE_ROUND),
         );
     }
 
@@ -117,7 +118,7 @@ class FakeTrainingConversationGenerator
             ],
             provider: 'fake',
             model: 'fake-v2',
-            promptVersion: TrainingConversationPromptBuilder::REPORT_VERSION,
+            promptVersion: PromptTemplate::activeVersion(PromptTemplate::TYPE_REPORT),
         );
     }
 

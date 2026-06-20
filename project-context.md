@@ -8,6 +8,40 @@
 
 ## 本次对话变更
 
+### Prompt 模板数据库化：从硬编码迁移到 DB 管理
+
+**背景**：此前三个训练阶段的 Prompt（目标生成 `dorm-goals-v1`、角色扮演 `dorm-roleplay-v1`、报告生成 `dorm-report-v1`）以 PHP HEREDOC 字符串硬编码在 `TrainingConversationPromptBuilder` 中，修改 Prompt 需要改代码、跑测试，且无法在运行时切换版本。
+
+**实现**：
+
+- **`prompt_templates` 表**（`database/migrations/2026_06_20_074433_create_prompt_templates_table.php`）：ULID 主键、`version`（唯一版本标识）、`type`（goals/round/report 枚举）、`system_prompt`、`user_prompt_template`（含 `{context}` 占位符）、`is_active`、时间戳。复合索引 `(type, is_active)` 加速激活模板查询
+- **`PromptTemplate` 模型**（`app/Models/PromptTemplate.php`）：`activeFor($type)` 查询激活模板、`activeVersion($type)` 获取激活版本号（DB 优先 → 硬编码回退）、`fallbackVersion($type)` 返回硬编码回退版本、`buildUserPrompt(array $context)` 以 JSON 编码的上下文替换 `{context}` 占位符、`markAsActive()` 事务性地将同类型其他模板设为未激活
+- **`TrainingConversationPromptBuilder` 重构**：移除 `GOALS_VERSION`/`ROUND_VERSION`/`REPORT_VERSION` 三个版本常量及内联 HEREDOC。新增 `FALLBACKS` 私有常量保存原有 Prompt 文本作为灾难回退。新增 `resolveTemplate($type)` 方法实现 DB 优先 → 硬编码回退的解析链。所有返回类型从直接调用 `new LlmChatRequest(...)` 改为先 `resolveTemplate()` 再构造，注入 `promptVersion`
+- **`LlmChatRequest`** 新增 `promptVersion` 参数（`string $promptVersion = ''`），所有 LLM 调用链路记录使用的 Prompt 版本
+- **`LlmTrainingConversationGenerator`** 和 **`FakeTrainingConversationGenerator`**：所有版本引用从 `TrainingConversationPromptBuilder::XXX_VERSION` 改为 `$request->promptVersion` / `PromptTemplate::activeVersion()`
+
+**后台管理页面**：
+
+- `GET /admin/prompt-templates` — 列表页，按类型（goals/round/report）分组展示，每行显示版本、System Prompt 预览、启用/未启用状态徽章、编辑按钮
+- `GET /admin/prompt-templates/{promptTemplate}` — 编辑页，可修改版本标识、System Prompt、User Prompt 模板和启用状态。启用某模板时自动停用同类型其他模板
+- `PATCH /admin/prompt-templates/{promptTemplate}` — 保存更新，通过 `UpdatePromptTemplateRequest` 验证（version 唯一、长度限制、类型约束）
+- 侧边栏新增「Prompt 模板」导航项（FileText 图标），位于「训练设置」与「Prompt 评估」之间
+- 使用 Wayfinder 路由函数，原生 `<textarea>` 替代不存在的 UI textarea 组件
+
+**回退机制**：当 DB 中某类型无激活模板时（如首次部署、数据丢失），`resolveTemplate()` 回退到 `FALLBACKS` 常量中的硬编码 Prompt，版本号标记为 `dorm-*-v1`。确保系统在无 DB 数据时仍可正常运行。
+
+**新文件**：
+
+- `app/Models/PromptTemplate.php`
+- `app/Http/Controllers/Admin/PromptTemplateController.php`
+- `app/Http/Requests/Admin/UpdatePromptTemplateRequest.php`
+- `database/migrations/2026_06_20_074433_create_prompt_templates_table.php`
+- `database/seeders/PromptTemplateSeeder.php`
+- `database/factories/PromptTemplateFactory.php`
+- `resources/js/pages/admin/prompt-templates/Index.vue`
+- `resources/js/pages/admin/prompt-templates/Edit.vue`
+- `tests/Feature/PromptTemplateAdminTest.php`（6 个测试，覆盖 guests 拦截、index 渲染、edit 渲染、update 保存、激活互斥、回退版本）
+
 ### `--live` 模式修复：真实 LLM 评估现已可用
 
 **问题**：`sail artisan prompt:evaluate --live --type=round` 虽然传了 `--live` 标志，但实际上从未调用真实 LLM。原因链：
@@ -218,12 +252,14 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 - `app/Models/TrainingSession.php`
 - `app/Models/TrainingRound.php`
 - `app/Models/TrainingSetting.php`
+- `app/Models/PromptTemplate.php`
 - `app/Http/Controllers/Training/TrainingSessionController.php`
 - `app/Http/Controllers/Training/TrainingSessionConcernController.php`
 - `app/Http/Controllers/Training/TrainingSessionGoalController.php`
 - `app/Http/Controllers/Training/TrainingRoundController.php`
 - `app/Http/Controllers/Training/StopTrainingSessionController.php`
 - `app/Http/Controllers/Training/RetryTrainingSessionController.php`
+- `app/Http/Controllers/Admin/PromptTemplateController.php`
 - `app/Actions/Training/RecoverStaleTrainingSession.php`
 - `app/Jobs/GenerateTrainingGoals.php`
 - `app/Jobs/GenerateTrainingRound.php`
@@ -240,9 +276,13 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 
 ### Prompt 版本
 
-- 目标生成：`dorm-goals-v1`
-- 角色扮演和轮次反馈：`dorm-roleplay-v1`
-- 最终报告：`dorm-report-v1`
+版本由 `prompt_templates` 表管理，DB 优先、硬编码回退：
+
+- 目标生成：`dorm-goals-v1`（默认） → 可在后台激活新版本
+- 角色扮演和轮次反馈：`dorm-roleplay-v1`（默认） → 可在后台激活新版本
+- 最终报告：`dorm-report-v1`（默认） → 可在后台激活新版本
+
+每次 LLM 调用通过 `LlmChatRequest::$promptVersion` 记录使用的版本，可在评估记录中追溯。
 
 ---
 
@@ -362,6 +402,9 @@ Horizon 管理 Redis 支持的 `training` 队列。
 - `GET /admin/training-sessions/{trainingSession}`
 - `GET /admin/prompt-evaluations`
 - `GET /admin/prompt-evaluations/{promptTestCase}`
+- `GET /admin/prompt-templates`
+- `GET /admin/prompt-templates/{promptTemplate}`
+- `PATCH /admin/prompt-templates/{promptTemplate}`
 
 后台列表支持按状态、场景和 ID 前缀筛选。详情页展示：
 
@@ -371,6 +414,8 @@ Horizon 管理 Redis 支持的 `training` 队列。
 - 每轮教练评分和反馈
 - 最终报告
 - 隐私安全的 LLM 调用诊断
+
+Prompt 模板管理页按类型分组展示所有模板版本，支持编辑 System Prompt、User Prompt 模板和启用状态，同一类型同时只有一个启用版本。
 
 仪表盘使用当前多轮状态集来展示处理中的计数和标签。
 
@@ -384,11 +429,17 @@ Prompt 质量评估已添加，用于系统化测试不同类别（正常、攻�
 
 - `app/Models/PromptTestCase.php` — 测试案例模型，包含类别、Prompt 类型、输入数据和期望行为
 - `app/Models/PromptEvaluationRun.php` — 每次运行的评估记录，包含通过/失败状态、耗时和验证结果
+- `app/Models/PromptTemplate.php` — Prompt 模板模型，DB 优先的版本管理，激活互斥
 - `app/Console/Commands/PromptEvaluateCommand.php` — 批量评估的 Artisan 命令
+- `app/Services/Training/TrainingConversationPromptBuilder.php` — Prompt 构建器，DB → FALLBACKS 双轨解析
+- `app/Http/Controllers/Admin/PromptTemplateController.php` — 模板后台管理
 - `database/seeders/PromptTestCaseSeeder.php` — 29 个初始测试案例，覆盖所有类别和 Prompt 类型
+- `database/seeders/PromptTemplateSeeder.php` — 3 个初始模板（goals/round/report）
+- `database/migrations/2026_06_20_074433_create_prompt_templates_table.php`
 - `tests/Feature/PromptEvaluateCommandTest.php` — 6 个命令级测试
 - `tests/Feature/Models/PromptTestCaseTest.php` — 4 个模型测试
 - `tests/Feature/Models/PromptEvaluationRunTest.php` — 2 个模型测试
+- `tests/Feature/PromptTemplateAdminTest.php` — 6 个模板管理测试
 
 ### 使用方式
 
@@ -425,6 +476,7 @@ sail artisan prompt:evaluate --output=json > evaluation-report.json
 - `database/migrations/2026_06_19_110336_create_training_rounds_table.php`
 - `database/migrations/2026_06_19_110336_create_training_settings_table.php`
 - `database/migrations/2026_06_19_110337_add_multi_round_fields_to_training_sessions_table.php`
+- `database/migrations/2026_06_20_074433_create_prompt_templates_table.php` — Prompt 模板表，ULID 主键，version/type/system_prompt/user_prompt_template/is_active
 
 迁移已通过 SQLite 完整验证。
 
@@ -445,10 +497,10 @@ sail artisan prompt:evaluate --output=json > evaluation-report.json
 
 最新验证结果：
 
-- Pest：78 通过，4 跳过，373 断言
+- Pest：94 通过，4 跳过，441 断言
 - Laravel Pint：通过
 - ESLint：通过
-- 前端生产构建：通过（sail npm run build，8.51s，3180 模块）
+- 前端生产构建：通过（sail npm run build，6.17s，3185 模块）
 - 已知 Rolldown `INVALID_ANNOTATION` 警告仍源自 `node_modules/reka-ui/node_modules/@vueuse/core`
 - Wayfinder 路由类型已通过 Sail 生成
 
@@ -510,6 +562,7 @@ Sail ARM64 容器需要 `@rolldown/binding-linux-arm64-gnu` 原生绑定（已�
 - 在将后台数据视为仅管理员可访问之前，添加角色或权限授权
 - ~~添加心理学或学生事务审核的 Prompt 评估用例~~（已完成：29 个案例）
 - ~~添加后台 Prompt 评估管理页面~~（已完成：列表 + 详情页，只读）
+- ~~Prompt 模板数据库化~~（已完成：DB 优先 + 硬编码回退 + 后台管理）
 - 添加过期会话、轮次和 LLM 调用记录的保留清理
 
 ---

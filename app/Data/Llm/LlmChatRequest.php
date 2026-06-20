@@ -8,5 +8,6 @@ final readonly class LlmChatRequest
         public string $systemPrompt,
         public string $userPrompt,
         public int $maxTokens = 900,
+        public string $promptVersion = '',
     ) {}
 }

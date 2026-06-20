@@ -36,10 +36,8 @@ class LlmTrainingConversationGenerator
         $startedAt = hrtime(true);
 
         try {
-            $response = $this->llmClientManager->complete(
-                $provider,
-                $this->promptBuilder->goals($trainingSession),
-            );
+            $request = $this->promptBuilder->goals($trainingSession);
+            $response = $this->llmClientManager->complete($provider, $request);
             $goals = $this->parseGoals($response->content);
 
             $this->recordCall(
@@ -55,7 +53,7 @@ class LlmTrainingConversationGenerator
                 $goals,
                 $provider->provider,
                 (string) $provider->default_model,
-                TrainingConversationPromptBuilder::GOALS_VERSION,
+                $request->promptVersion,
             );
         } catch (Throwable $exception) {
             $this->recordCall(
@@ -82,10 +80,8 @@ class LlmTrainingConversationGenerator
         $startedAt = hrtime(true);
 
         try {
-            $response = $this->llmClientManager->complete(
-                $provider,
-                $this->promptBuilder->round($trainingSession, $round),
-            );
+            $request = $this->promptBuilder->round($trainingSession, $round);
+            $response = $this->llmClientManager->complete($provider, $request);
             $parsed = $this->parseRound($response->content);
 
             $this->recordCall(
@@ -102,7 +98,7 @@ class LlmTrainingConversationGenerator
                 $parsed['coach_feedback'],
                 $provider->provider,
                 (string) $provider->default_model,
-                TrainingConversationPromptBuilder::ROUND_VERSION,
+                $request->promptVersion,
             );
         } catch (Throwable $exception) {
             $this->recordCall(
@@ -129,10 +125,8 @@ class LlmTrainingConversationGenerator
         $startedAt = hrtime(true);
 
         try {
-            $response = $this->llmClientManager->complete(
-                $provider,
-                $this->promptBuilder->report($trainingSession),
-            );
+            $request = $this->promptBuilder->report($trainingSession);
+            $response = $this->llmClientManager->complete($provider, $request);
             $report = $this->parseReport($response->content);
 
             $this->recordCall(
@@ -148,7 +142,7 @@ class LlmTrainingConversationGenerator
                 $report,
                 $provider->provider,
                 (string) $provider->default_model,
-                TrainingConversationPromptBuilder::REPORT_VERSION,
+                $request->promptVersion,
             );
         } catch (Throwable $exception) {
             $this->recordCall(

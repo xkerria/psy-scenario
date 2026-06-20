@@ -55,6 +55,15 @@
 - 连接测试响应必须始终包含非空、用户安全的消息和脱敏错误代码。不得暴露上游响应体、凭证或异常消息，不得为健康检查创建常规 `llm_calls` 诊断记录。
 - 连接测试的 token 预算必须足够大，使推理模型能返回可见的最终内容；当前健康检查使用 128 输出 token。
 
+## Prompt 模板管理
+
+- Prompt 模板以数据库 `prompt_templates` 表为准。硬编码在 `TrainingConversationPromptBuilder::FALLBACKS` 中的常量仅作灾难回退（如首次部署、数据丢失），不得作为日常修改 Prompt 的途径。
+- 每个类型（goals/round/report）同时只有一个激活模板（`is_active = true`）。通过 `PromptTemplate::markAsActive()` 激活新版本时，同类型其他模板自动停用。
+- 修改 Prompt 应在后台管理页面（`/admin/prompt-templates`）进行。不要在 `FALLBACKS` 常量中编辑 Prompt 文本，除非需要更新灾难回退基线。
+- 删除 `FALLBACKS` 中的条目前，必须确认数据库中存在对应类型的激活模板，否则系统会因 `match()` 未覆盖而崩溃。
+- `user_prompt_template` 使用 `{context}` 占位符标记上下文注入点。运行时由 `PromptTemplate::buildUserPrompt()` 或 `TrainingConversationPromptBuilder::resolveTemplate()` 将 `{context}` 替换为 JSON 编码的训练上下文。
+- 每次 LLM 调用通过 `LlmChatRequest::$promptVersion` 记录使用的 Prompt 版本，可在评估记录（`prompt_evaluation_runs`）中按版本筛选和分析效果。
+
 ## 后台授权
 
 - 当前后台管理路由使用 `auth` 和 `verified` 中间件边界。在显式实现角色或权限模型之前，不得暗示基于角色或仅管理员的授权。

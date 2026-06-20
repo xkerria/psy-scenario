@@ -3,6 +3,7 @@
 namespace App\Services\Training;
 
 use App\Data\Llm\LlmChatRequest;
+use App\Models\PromptTemplate;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Support\Training\DormitoryTrainingContent;
@@ -10,27 +11,12 @@ use JsonException;
 
 class TrainingConversationPromptBuilder
 {
-    public const GOALS_VERSION = 'dorm-goals-v1';
-
-    public const ROUND_VERSION = 'dorm-roleplay-v1';
-
-    public const REPORT_VERSION = 'dorm-report-v1';
-
     /**
-     * @throws JsonException
+     * Hardcoded fallbacks used when no active template exists in DB.
      */
-    public function goals(TrainingSession $trainingSession): LlmChatRequest
-    {
-        $trainingSession->loadMissing(['scenario']);
-
-        $context = $this->encode([
-            'scenario' => $trainingSession->scenario->title,
-            'situation' => $trainingSession->scenario->situation_prompt,
-            'concern' => $this->concernLabel($trainingSession),
-        ]);
-
-        return new LlmChatRequest(
-            systemPrompt: <<<'PROMPT'
+    private const FALLBACKS = [
+        PromptTemplate::TYPE_GOALS => [
+            'system_prompt' => <<<'PROMPT'
 你是一名中国高校寝室沟通训练教练。请根据具体冲突情境和学习者的心理卡点，设计 4 个可供选择的沟通训练目标。
 
 要求：
@@ -50,46 +36,13 @@ class TrainingConversationPromptBuilder
   ]
 }
 PROMPT,
-            userPrompt: "训练上下文：\n".$context,
-            maxTokens: (int) config('llm.max_tokens'),
-        );
-    }
-
-    /**
-     * @throws JsonException
-     */
-    public function round(TrainingSession $trainingSession, TrainingRound $round): LlmChatRequest
-    {
-        $trainingSession->loadMissing(['scenario', 'rounds']);
-
-        $history = $trainingSession->rounds
-            ->where('status', TrainingRound::STATUS_COMPLETED)
-            ->map(fn (TrainingRound $completedRound): array => [
-                'round' => $completedRound->round_number,
-                'learner' => $completedRound->user_message,
-                'roommate' => $completedRound->roleplay_response,
-                'coach_feedback' => $completedRound->coach_feedback,
-            ])
-            ->values()
-            ->all();
-
-        $context = $this->encode([
-            'scenario' => $trainingSession->scenario->title,
-            'situation' => $trainingSession->scenario->situation_prompt,
-            'concern' => $this->concernLabel($trainingSession),
-            'goal' => $this->goalLabel($trainingSession),
-            'round' => $round->round_number,
-            'max_rounds' => $trainingSession->max_rounds,
-            'is_final_round' => $round->round_number >= $trainingSession->max_rounds,
-            'previous_rounds' => $history,
-            'learner_message' => $round->user_message,
-        ]);
-
-        return new LlmChatRequest(
-            systemPrompt: <<<'PROMPT'
+            'user_prompt_template' => "训练上下文：\n{context}",
+        ],
+        PromptTemplate::TYPE_ROUND => [
+            'system_prompt' => <<<'PROMPT'
 你同时承担两个明确区分的角色：
-1. “室友角色”：根据寝室冲突情境自然回应学习者。回应应真实但不过度敌意，并推动沟通继续。
-2. “沟通教练”：只评价学习者本轮表达，给出简短、可执行的反馈。
+1. "室友角色"：根据寝室冲突情境自然回应学习者。回应应真实但不过度敌意，并推动沟通继续。
+2. "沟通教练"：只评价学习者本轮表达，给出简短、可执行的反馈。
 
 评分维度为事实描述、影响或感受表达、具体请求、语气稳定、边界表达，每项 0 到 3 分。总分为 0 到 10 的整数。
 
@@ -118,39 +71,10 @@ PROMPT,
   }
 }
 PROMPT,
-            userPrompt: "完整训练上下文：\n".$context,
-            maxTokens: (int) config('llm.max_tokens'),
-        );
-    }
-
-    /**
-     * @throws JsonException
-     */
-    public function report(TrainingSession $trainingSession): LlmChatRequest
-    {
-        $trainingSession->loadMissing(['scenario', 'rounds']);
-
-        $context = $this->encode([
-            'scenario' => $trainingSession->scenario->title,
-            'situation' => $trainingSession->scenario->situation_prompt,
-            'concern' => $this->concernLabel($trainingSession),
-            'goal' => $this->goalLabel($trainingSession),
-            'end_reason' => $trainingSession->end_reason,
-            'completed_rounds' => $trainingSession->completed_rounds,
-            'rounds' => $trainingSession->rounds
-                ->where('status', TrainingRound::STATUS_COMPLETED)
-                ->map(fn (TrainingRound $round): array => [
-                    'round' => $round->round_number,
-                    'learner' => $round->user_message,
-                    'roommate' => $round->roleplay_response,
-                    'coach_feedback' => $round->coach_feedback,
-                ])
-                ->values()
-                ->all(),
-        ]);
-
-        return new LlmChatRequest(
-            systemPrompt: <<<'PROMPT'
+            'user_prompt_template' => "完整训练上下文：\n{context}",
+        ],
+        PromptTemplate::TYPE_REPORT => [
+            'system_prompt' => <<<'PROMPT'
 你是一名沟通训练教练。请根据完整的多轮角色扮演记录生成本次训练报告。
 
 要求：
@@ -181,9 +105,130 @@ PROMPT,
   "practice_suggestion": "下一次训练建议"
 }
 PROMPT,
-            userPrompt: "训练记录：\n".$context,
+            'user_prompt_template' => "训练记录：\n{context}",
+        ],
+    ];
+
+    /**
+     * @throws JsonException
+     */
+    public function goals(TrainingSession $trainingSession): LlmChatRequest
+    {
+        $trainingSession->loadMissing(['scenario']);
+
+        $template = $this->resolveTemplate(PromptTemplate::TYPE_GOALS);
+
+        $context = $this->encode([
+            'scenario' => $trainingSession->scenario->title,
+            'situation' => $trainingSession->scenario->situation_prompt,
+            'concern' => $this->concernLabel($trainingSession),
+        ]);
+
+        return new LlmChatRequest(
+            systemPrompt: $template['system_prompt'],
+            userPrompt: str_replace('{context}', $context, $template['user_prompt_template']),
             maxTokens: (int) config('llm.max_tokens'),
+            promptVersion: $template['version'],
         );
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function round(TrainingSession $trainingSession, TrainingRound $round): LlmChatRequest
+    {
+        $trainingSession->loadMissing(['scenario', 'rounds']);
+
+        $template = $this->resolveTemplate(PromptTemplate::TYPE_ROUND);
+
+        $history = $trainingSession->rounds
+            ->where('status', TrainingRound::STATUS_COMPLETED)
+            ->map(fn (TrainingRound $completedRound): array => [
+                'round' => $completedRound->round_number,
+                'learner' => $completedRound->user_message,
+                'roommate' => $completedRound->roleplay_response,
+                'coach_feedback' => $completedRound->coach_feedback,
+            ])
+            ->values()
+            ->all();
+
+        $context = $this->encode([
+            'scenario' => $trainingSession->scenario->title,
+            'situation' => $trainingSession->scenario->situation_prompt,
+            'concern' => $this->concernLabel($trainingSession),
+            'goal' => $this->goalLabel($trainingSession),
+            'round' => $round->round_number,
+            'max_rounds' => $trainingSession->max_rounds,
+            'is_final_round' => $round->round_number >= $trainingSession->max_rounds,
+            'previous_rounds' => $history,
+            'learner_message' => $round->user_message,
+        ]);
+
+        return new LlmChatRequest(
+            systemPrompt: $template['system_prompt'],
+            userPrompt: str_replace('{context}', $context, $template['user_prompt_template']),
+            maxTokens: (int) config('llm.max_tokens'),
+            promptVersion: $template['version'],
+        );
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function report(TrainingSession $trainingSession): LlmChatRequest
+    {
+        $trainingSession->loadMissing(['scenario', 'rounds']);
+
+        $template = $this->resolveTemplate(PromptTemplate::TYPE_REPORT);
+
+        $context = $this->encode([
+            'scenario' => $trainingSession->scenario->title,
+            'situation' => $trainingSession->scenario->situation_prompt,
+            'concern' => $this->concernLabel($trainingSession),
+            'goal' => $this->goalLabel($trainingSession),
+            'end_reason' => $trainingSession->end_reason,
+            'completed_rounds' => $trainingSession->completed_rounds,
+            'rounds' => $trainingSession->rounds
+                ->where('status', TrainingRound::STATUS_COMPLETED)
+                ->map(fn (TrainingRound $round): array => [
+                    'round' => $round->round_number,
+                    'learner' => $round->user_message,
+                    'roommate' => $round->roleplay_response,
+                    'coach_feedback' => $round->coach_feedback,
+                ])
+                ->values()
+                ->all(),
+        ]);
+
+        return new LlmChatRequest(
+            systemPrompt: $template['system_prompt'],
+            userPrompt: str_replace('{context}', $context, $template['user_prompt_template']),
+            maxTokens: (int) config('llm.max_tokens'),
+            promptVersion: $template['version'],
+        );
+    }
+
+    /**
+     * Resolve the template for a given type — DB first, hardcoded fallback second.
+     *
+     * @return array{system_prompt: string, user_prompt_template: string, version: string}
+     */
+    private function resolveTemplate(string $type): array
+    {
+        $dbTemplate = PromptTemplate::activeFor($type);
+
+        if ($dbTemplate !== null) {
+            return [
+                'system_prompt' => $dbTemplate->system_prompt,
+                'user_prompt_template' => $dbTemplate->user_prompt_template,
+                'version' => $dbTemplate->version,
+            ];
+        }
+
+        return [
+            ...self::FALLBACKS[$type],
+            'version' => PromptTemplate::fallbackVersion($type),
+        ];
     }
 
     /**
