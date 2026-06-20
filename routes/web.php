@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSession
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DefaultLlmProviderController;
 use App\Http\Controllers\LlmProviderController;
+use App\Http\Controllers\QueueMonitorController;
 use App\Http\Controllers\Training\RetryTrainingSessionController;
 use App\Http\Controllers\Training\StopTrainingSessionController;
 use App\Http\Controllers\Training\TrainingController;
@@ -40,6 +41,7 @@ Route::post('training/sessions/{trainingSession}/retry', RetryTrainingSessionCon
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('queue-monitor', QueueMonitorController::class)->name('queue-monitor');
 
     Route::get('admin/training-sessions', [AdminTrainingSessionController::class, 'index'])
         ->name('admin.training-sessions.index');

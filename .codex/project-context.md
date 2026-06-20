@@ -1,6 +1,6 @@
 # PsyScenario Project Context
 
-Last updated: 2026-06-19
+Last updated: 2026-06-20
 Current branch: `multi-round-training`
 Base commit before this feature: `f0204b3 docs: 更新项目交接上下文与开发规则`
 
@@ -30,7 +30,19 @@ A production-like stuck-processing incident was also diagnosed and fixed:
 - `GenerateTrainingGoals` referenced a new status constant unavailable in the stale worker.
 - Its failure callback hit the same stale constant, so the session never entered a terminal state and the frontend polled indefinitely.
 - Processing states now expire and become retryable or interactive.
-- Queue workers must be restarted after every deployment or code update.
+- Horizon workers must be terminated and restarted after every deployment or code update.
+
+Laravel Horizon was then added as the queue operations layer:
+
+- Queue processing moved from the database driver to Redis.
+- Goal, round, and report jobs now use the dedicated `training` queue.
+- Each job exposes Horizon tags for its training session or round and operation type.
+- The Horizon dashboard provides throughput, runtime, pending-job, and failure visibility.
+- Horizon's built-in failed-job tooling provides details, retry, batch retry, and deletion operations.
+- The dashboard is available only to authenticated, verified backend users.
+- The backend sidebar includes a queue-monitor entry that performs a full-page Inertia redirect to Horizon.
+- Sail now starts a dedicated, restartable Horizon container.
+- Metrics are snapshotted every five minutes and database failed-job records older than seven days are pruned daily.
 
 ## Technical Stack
 
@@ -41,6 +53,7 @@ A production-like stuck-processing incident was also diagnosed and fixed:
 - Tailwind CSS v4
 - Laravel Fortify
 - Laravel Wayfinder
+- Laravel Horizon v5
 - Pest 4
 - Laravel Sail / MySQL for local runtime
 - SQLite in-memory for tests
@@ -64,7 +77,9 @@ Use Laravel Boost documentation search before Laravel ecosystem code changes, as
 - Urgent safety content immediately stops roleplay without consuming a round.
 - Conversation rounds are separate `training_rounds` records, not one large JSON field.
 - Processing states expire after `TRAINING_PROCESSING_TIMEOUT`, defaulting to 120 seconds.
-- Queue workers are long-lived and must be restarted with `php artisan queue:restart` after deployments.
+- Horizon workers are long-lived and must be terminated with `php artisan horizon:terminate` after deployments so the process manager reloads current code.
+- Laravel Horizon monitors the Redis-backed `training` queue, exposes authenticated failed-job retry tooling, and records queue metrics.
+- Horizon metrics snapshot every five minutes, and database failed-job records older than seven days are pruned daily.
 
 ## Multi-round Training Flow
 
@@ -146,6 +161,43 @@ Terminal:
 - `POST /training/sessions/{trainingSession}/retry` only redispatches valid failed goal or report work.
 - Failed or retried rounds do not consume the round limit.
 
+## Queue Monitoring and Failed Jobs
+
+Horizon manages the Redis-backed `training` queue.
+
+Key files:
+
+- `config/horizon.php`
+- `config/queue.php`
+- `app/Providers/HorizonServiceProvider.php`
+- `app/Http/Controllers/QueueMonitorController.php`
+- `compose.yaml`
+- `routes/console.php`
+- `tests/Feature/HorizonAccessTest.php`
+
+Behavior:
+
+- `GET /queue-monitor` is an authenticated, verified application shortcut to `/horizon`.
+- Inertia requests use `Inertia::location()` so navigation performs a full browser load into Horizon's non-Inertia dashboard.
+- Horizon routes themselves use `web`, `auth`, and `verified` middleware plus the `viewHorizon` gate.
+- The `training` supervisor uses Redis, automatic balancing, two attempts, a 60-second worker timeout, and backoff delays of 1 and 5 seconds.
+- Production may scale the training supervisor to five processes; local Sail may scale to three.
+- Training jobs retain their own two-attempt, 45-second timeout, and unique-job behavior.
+- Redis `retry_after` remains 90 seconds, safely above the Horizon timeout.
+- `horizon:snapshot` runs every five minutes.
+- `queue:prune-failed --hours=168` runs daily without overlapping.
+- The Sail `horizon` service waits for healthy MySQL and Redis services and restarts unless stopped.
+- A historical failed database-queue job from before the Redis migration remains present and was intentionally not retried or deleted automatically.
+
+Operational commands:
+
+```bash
+./vendor/bin/sail artisan horizon:status
+./vendor/bin/sail artisan queue:failed
+./vendor/bin/sail artisan horizon:forget <failed-job-id>
+./vendor/bin/sail exec horizon php artisan horizon:terminate
+```
+
 ## Training Settings
 
 Routes:
@@ -211,11 +263,12 @@ Important test files:
 - `tests/Feature/LlmTrainingFeedbackTest.php`
 - `tests/Feature/AdminTrainingSessionTest.php`
 - `tests/Feature/DashboardTest.php`
+- `tests/Feature/HorizonAccessTest.php`
 - Existing authentication and settings tests remain relevant.
 
 Latest verification:
 
-- Pest: 63 passed, 4 skipped, 320 assertions
+- Pest: 68 passed, 4 skipped, 343 assertions
 - Laravel Pint passed
 - PHPStan passed with zero errors
 - Prettier passed
@@ -223,8 +276,10 @@ Latest verification:
 - Vue TypeScript check passed
 - Production frontend build passed
 - Known Rolldown `INVALID_ANNOTATION` warnings still originate from `node_modules/reka-ui/node_modules/@vueuse/core`
+- Horizon was started in Sail and reported `Horizon is running`.
+- Unauthenticated HTTP requests to `/horizon` and `/queue-monitor` redirect to login.
 
-Browser interaction verification was not completed because the environment prohibited local port binding and the in-app browser instance was unavailable.
+`composer audit` currently reports three pre-existing medium-severity advisories in Guzzle packages. They were not changed as part of the Horizon feature.
 
 ## Local Runtime Notes
 
@@ -240,13 +295,17 @@ For Sail:
 ```bash
 ./vendor/bin/sail up -d
 ./vendor/bin/sail artisan migrate
-./vendor/bin/sail artisan queue:restart
-./vendor/bin/sail artisan queue:work --sleep=1 --tries=2 --timeout=45
 ```
 
-The queue worker command must remain running when using standalone Sail. `composer run dev` starts a queue listener automatically.
+The Sail stack starts a dedicated Horizon service automatically. `composer run dev` starts `horizon:listen` for code-aware local queue processing.
 
-For production, supervise a persistent queue worker and run `php artisan queue:restart` during deployment.
+After changing queue code while using Sail:
+
+```bash
+./vendor/bin/sail exec horizon php artisan horizon:terminate
+```
+
+For production, supervise `php artisan horizon` and run `php artisan horizon:terminate` during deployment.
 
 After backend route changes used by Vue:
 
@@ -262,7 +321,8 @@ DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --wit
 
 ## Recommended Next Work
 
-- Add queue monitoring and failed-job operational tooling.
+- Configure production Horizon process supervision and alert notification destinations.
+- Review and resolve the current Guzzle security advisories in a dedicated dependency update.
 - Add an authenticated provider connection-test action.
 - Add an LLM call metrics page.
 - Add role or permission authorization before treating backend data as administrator-only.

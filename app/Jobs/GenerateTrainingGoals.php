@@ -25,7 +25,18 @@ class GenerateTrainingGoals implements ShouldBeUnique, ShouldQueue
      */
     public array $backoff = [5];
 
-    public function __construct(public readonly string $trainingSessionId) {}
+    public function __construct(public readonly string $trainingSessionId)
+    {
+        $this->onQueue('training');
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function tags(): array
+    {
+        return ['training', 'training-session:'.$this->trainingSessionId, 'operation:goals'];
+    }
 
     public function handle(LlmTrainingConversationGenerator $generator): void
     {

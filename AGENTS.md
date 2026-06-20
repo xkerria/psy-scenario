@@ -14,14 +14,20 @@
 ## Training Processing Jobs
 
 - Training goal generation, per-round roleplay/feedback generation, and final report generation are queue-backed. Keep HTTP request paths fast and dispatch jobs only after the related transaction commits.
+- Training processing jobs run on the Redis-backed `training` queue managed by Laravel Horizon. Do not move these jobs back to the database queue while Horizon is the worker and monitoring layer.
 - Queue jobs must be idempotent or unique where appropriate, define bounded retries and timeouts, and persist an explicit terminal failure state that the frontend can render.
+- Keep each training job's timeout below the Horizon supervisor timeout, and keep the Horizon timeout below the Redis `retry_after` value. The current chain is 45-second jobs, a 60-second Horizon timeout, and a 90-second Redis retry window.
 - Any frontend that waits for queued work must provide processing, success, and failure states and must stop polling after reaching a terminal state.
 - Processing states must not remain permanent when a worker is stopped or running stale code. Keep server-side stale-state recovery and user-visible retry controls for goal and report generation; failed round generation must return the session to an interactive state.
 - A completed training round is counted only after both the roleplay response and structured coach feedback are persisted successfully. Failed or retried rounds do not consume the configured round limit.
 - Each training session snapshots `max_rounds` when it is created. Later backend setting changes must not change the limit of an existing session.
-- `composer run dev` starts the application server, queue listener, Pail, and Vite together. A standalone `sail up` does not start a queue worker; start one separately when testing asynchronous feedback.
-- Production deployments that use asynchronous feedback must run `php artisan queue:work` under a persistent process manager.
-- Queue workers are long-lived processes. Restart them after every deployment or code update using `php artisan queue:restart`; otherwise they may continue executing old model constants and job logic.
+- `composer run dev` starts the application server, Horizon listener, Pail, and Vite together. The Sail stack includes a dedicated `horizon` service for asynchronous feedback.
+- Production deployments that use asynchronous feedback must run `php artisan horizon` under a persistent process manager.
+- Horizon workers are long-lived processes. Terminate them after every deployment or code update using `php artisan horizon:terminate`; the process manager must then restart Horizon with the new code.
+- For the dedicated Sail service, run `./vendor/bin/sail exec horizon php artisan horizon:terminate` so the termination signal targets the Horizon container.
+- Keep Horizon dashboard and API routes behind the existing `auth` and `verified` middleware boundary and the `viewHorizon` gate. The application still has no role or administrator permission model.
+- Use Horizon's built-in failed-job details, retry, batch retry, and deletion operations instead of creating a second failed-job management implementation.
+- Keep `horizon:snapshot` scheduled every five minutes and prune database failed-job records older than seven days. Never automatically retry or delete an individual failed job without checking whether its persisted training state still permits safe re-execution.
 
 ## Multi-round Training
 
@@ -63,6 +69,7 @@ This application is a Laravel application and its main Laravel ecosystems packag
 - inertiajs/inertia-laravel (INERTIA_LARAVEL) - v3
 - laravel/fortify (FORTIFY) - v1
 - laravel/framework (LARAVEL) - v13
+- laravel/horizon (HORIZON) - v5
 - laravel/prompts (PROMPTS) - v0
 - laravel/wayfinder (WAYFINDER) - v0
 - larastan/larastan (LARASTAN) - v3

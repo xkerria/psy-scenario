@@ -27,7 +27,18 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
      */
     public array $backoff = [5];
 
-    public function __construct(public readonly string $trainingRoundId) {}
+    public function __construct(public readonly string $trainingRoundId)
+    {
+        $this->onQueue('training');
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function tags(): array
+    {
+        return ['training', 'training-round:'.$this->trainingRoundId, 'operation:round'];
+    }
 
     public function handle(LlmTrainingConversationGenerator $generator): void
     {
