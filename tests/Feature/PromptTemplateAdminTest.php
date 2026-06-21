@@ -43,7 +43,7 @@ test('guests cannot access prompt templates pages', function () {
 });
 
 test('verified users can view the prompt templates index', function () {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.prompt-templates.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -56,7 +56,7 @@ test('verified users can view the prompt templates index', function () {
 test('verified users can view the prompt template edit page', function () {
     $template = PromptTemplate::query()->first();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.prompt-templates.edit', $template))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -70,7 +70,7 @@ test('verified users can view the prompt template edit page', function () {
 test('saving a prompt template creates a new immutable draft version', function () {
     $template = PromptTemplate::query()->first();
 
-    $response = $this->actingAs(User::factory()->create())
+    $response = $this->actingAs(User::factory()->administrator()->create())
         ->patch(route('admin.prompt-templates.update', $template), [
             'system_prompt' => 'Updated system prompt content.',
             'user_prompt_template' => "Updated:\n{context}",
@@ -93,7 +93,7 @@ test('saving a prompt template creates a new immutable draft version', function 
 test('user prompt template must contain the context placeholder', function () {
     $template = PromptTemplate::query()->first();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->from(route('admin.prompt-templates.edit', $template))
         ->patch(route('admin.prompt-templates.update', $template), [
             'system_prompt' => 'Updated prompt.',
@@ -119,7 +119,7 @@ test('activating an evaluated template deactivates others of the same type', fun
         'passed_cases' => 2,
     ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->post(route('admin.prompt-templates.activate', $v2))
         ->assertRedirect();
 
@@ -133,7 +133,7 @@ test('activating an evaluated template deactivates others of the same type', fun
 test('an unevaluated template cannot be activated', function () {
     $template = PromptTemplate::query()->where('version', 'dorm-goals-v2')->firstOrFail();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->post(route('admin.prompt-templates.activate', $template))
         ->assertUnprocessable();
 
@@ -156,7 +156,7 @@ test('users can queue a template evaluation without activating it', function () 
         'is_active' => true,
     ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->post(route('admin.prompt-templates.evaluations.store', $template), [
             'mode' => PromptEvaluationBatch::MODE_FAKE,
             'scope' => PromptEvaluationBatch::SCOPE_REGRESSION,
@@ -209,7 +209,7 @@ test('prompt evaluation index can filter results and batches by template version
         'executed_at' => now(),
     ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.prompt-evaluations.index', [
             'prompt_template_id' => $template->id,
         ]))
@@ -226,7 +226,7 @@ test('prompt evaluation index can filter results and batches by template version
 test('prompt template index hides archived versions by default and can reveal them', function () {
     $archived = PromptTemplate::query()->where('version', 'dorm-goals-v2')->firstOrFail();
     $archived->forceFill(['archived_at' => now()])->save();
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
 
     $this->actingAs($user)
         ->get(route('admin.prompt-templates.index'))
@@ -248,7 +248,7 @@ test('prompt template index hides archived versions by default and can reveal th
 
 test('a non-active template can be archived and restored', function () {
     $template = PromptTemplate::query()->where('version', 'dorm-goals-v2')->firstOrFail();
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
 
     $this->actingAs($user)
         ->post(route('admin.prompt-templates.archive', $template))
@@ -266,7 +266,7 @@ test('a non-active template can be archived and restored', function () {
 
 test('the active template cannot be archived or deleted', function () {
     $template = PromptTemplate::query()->where('version', 'dorm-goals-v1')->firstOrFail();
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
 
     $this->actingAs($user)
         ->from(route('admin.prompt-templates.edit', $template))
@@ -286,7 +286,7 @@ test('the active template cannot be archived or deleted', function () {
 test('an unused leaf draft can be permanently deleted', function () {
     $template = PromptTemplate::query()->where('version', 'dorm-goals-v2')->firstOrFail();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->delete(route('admin.prompt-templates.destroy', $template))
         ->assertRedirect(route('admin.prompt-templates.index'));
 
@@ -324,7 +324,7 @@ test('a template with only evaluation history can be deleted with its evaluation
         'validation_results' => [],
         'executed_at' => now(),
     ]);
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
 
     $this->actingAs($user)
         ->get(route('admin.prompt-templates.edit', $template))
@@ -359,7 +359,7 @@ test('a template used by training cannot be permanently deleted', function () {
         'prompt_version' => $template->version,
     ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->from(route('admin.prompt-templates.edit', $template))
         ->delete(route('admin.prompt-templates.destroy', $template))
         ->assertRedirect(route('admin.prompt-templates.edit', $template))
@@ -379,7 +379,7 @@ test('a template with a running evaluation cannot be permanently deleted', funct
         'completed_cases' => 2,
     ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->from(route('admin.prompt-templates.edit', $template))
         ->delete(route('admin.prompt-templates.destroy', $template))
         ->assertRedirect(route('admin.prompt-templates.edit', $template))
@@ -395,7 +395,7 @@ test('a source template with a child version cannot be permanently deleted', fun
         'user_prompt_template' => "Context:\n{context}",
     ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->from(route('admin.prompt-templates.edit', $source))
         ->delete(route('admin.prompt-templates.destroy', $source))
         ->assertRedirect(route('admin.prompt-templates.edit', $source))

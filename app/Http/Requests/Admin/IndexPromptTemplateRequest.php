@@ -2,15 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Http\Requests\AdminFormRequest;
 
-class IndexPromptTemplateRequest extends FormRequest
+class IndexPromptTemplateRequest extends AdminFormRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user() !== null;
-    }
-
     /** @return array<string, mixed> */
     public function rules(): array
     {

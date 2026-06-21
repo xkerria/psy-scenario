@@ -44,9 +44,9 @@ test('guests cannot view admin training sessions', function () {
         ->assertRedirect(route('login'));
 });
 
-test('authenticated users can view and filter training sessions', function () {
+test('administrators can view and filter training sessions', function () {
     $this->withoutVite();
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
     createAdminVisibleTrainingSession();
     createAdminVisibleTrainingSession([
         'status' => TrainingSession::STATUS_SAFETY_HOLD,
@@ -69,9 +69,9 @@ test('authenticated users can view and filter training sessions', function () {
         );
 });
 
-test('authenticated users can view full training session details', function () {
+test('administrators can view full training session details', function () {
     $this->withoutVite();
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
     $trainingSession = createAdminVisibleTrainingSession([
         'status' => TrainingSession::STATUS_COMPLETED,
         'completed_rounds' => 1,

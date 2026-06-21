@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuditAdminRequest;
 use Illuminate\Support\Str;
 
 $applicationName = env('APP_NAME');
@@ -88,7 +89,13 @@ return [
     |
     */
 
-    'middleware' => ['web', 'auth', 'verified'],
+    'middleware' => [
+        'web',
+        'auth',
+        'verified',
+        'can:access-admin',
+        AuditAdminRequest::class,
+    ],
 
     /*
     |--------------------------------------------------------------------------

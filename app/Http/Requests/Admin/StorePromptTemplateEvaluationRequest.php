@@ -2,17 +2,12 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\AdminFormRequest;
 use App\Models\PromptEvaluationBatch;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class StorePromptTemplateEvaluationRequest extends FormRequest
+class StorePromptTemplateEvaluationRequest extends AdminFormRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user() !== null;
-    }
-
     /** @return array<string, mixed> */
     public function rules(): array
     {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuditAdminRequest;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\GenerateTrainingGoals;
 use App\Jobs\GenerateTrainingReport;
@@ -12,13 +13,13 @@ test('guests cannot access the queue monitor', function () {
 });
 
 test('unverified users cannot access the queue monitor', function () {
-    $this->actingAs(User::factory()->unverified()->create())
+    $this->actingAs(User::factory()->administrator()->unverified()->create())
         ->get('/horizon')
-        ->assertForbidden();
+        ->assertRedirect(route('verification.notice'));
 });
 
-test('verified users can access the queue monitor and its application shortcut', function () {
-    $this->actingAs(User::factory()->create());
+test('verified administrators can access the queue monitor and its application shortcut', function () {
+    $this->actingAs(User::factory()->administrator()->create());
     $assetVersion = app(HandleInertiaRequests::class)->version(
         Request::create('/queue-monitor'),
     );
@@ -60,5 +61,11 @@ test('horizon worker timing safely exceeds job timeout and stays below redis ret
         ->and(config('queue.connections.redis.retry_after'))
         ->toBeGreaterThan(config('horizon.defaults.training.timeout'))
         ->and(config('horizon.defaults.training.queue'))->toBe(['training'])
-        ->and(config('horizon.middleware'))->toBe(['web', 'auth', 'verified']);
+        ->and(config('horizon.middleware'))->toBe([
+            'web',
+            'auth',
+            'verified',
+            'can:access-admin',
+            AuditAdminRequest::class,
+        ]);
 });

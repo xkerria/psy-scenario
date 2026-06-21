@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\TrainingFeedbackGenerator;
+use App\Models\User;
 use App\Services\Prompt\GoalsEvaluator;
 use App\Services\Prompt\PromptTypeEvaluatorRegistry;
 use App\Services\Prompt\ReportEvaluator;
@@ -14,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -51,6 +53,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureAuthorization();
+    }
+
+    private function configureAuthorization(): void
+    {
+        Gate::define('access-admin', fn (User $user): bool => $user->isAdministrator());
     }
 
     /**

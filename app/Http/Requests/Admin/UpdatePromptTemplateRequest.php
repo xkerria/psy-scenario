@@ -2,10 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Http\Requests\AdminFormRequest;
 use Illuminate\Validation\Validator;
 
-class UpdatePromptTemplateRequest extends FormRequest
+class UpdatePromptTemplateRequest extends AdminFormRequest
 {
     /**
      * @return array<string, mixed>
