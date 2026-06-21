@@ -39,6 +39,8 @@ class TrainingRound extends Model
 {
     use HasUlids;
 
+    public const STATUS_SAFETY_PROCESSING = 'safety_processing';
+
     public const STATUS_PROCESSING = 'processing';
 
     public const STATUS_COMPLETED = 'completed';

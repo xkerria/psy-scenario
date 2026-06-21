@@ -59,6 +59,7 @@ const statusLabels: Record<string, string> = {
     generating_goals: '生成目标中',
     selecting_goal: '选择目标',
     training: '对话训练中',
+    safety_processing: '安全检查中',
     round_processing: '生成回应中',
     report_processing: '生成报告中',
     failed: '处理失败',

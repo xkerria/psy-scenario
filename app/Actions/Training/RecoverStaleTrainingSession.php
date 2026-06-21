@@ -32,19 +32,30 @@ class RecoverStaleTrainingSession
                 return;
             }
 
-            if ($lockedSession->status === TrainingSession::STATUS_ROUND_PROCESSING) {
+            if (in_array($lockedSession->status, [
+                TrainingSession::STATUS_SAFETY_PROCESSING,
+                TrainingSession::STATUS_ROUND_PROCESSING,
+            ], true)) {
+                $isSafetyProcessing = $lockedSession->status === TrainingSession::STATUS_SAFETY_PROCESSING;
+
                 TrainingRound::query()
                     ->whereBelongsTo($lockedSession)
-                    ->where('status', TrainingRound::STATUS_PROCESSING)
+                    ->where('status', $isSafetyProcessing
+                        ? TrainingRound::STATUS_SAFETY_PROCESSING
+                        : TrainingRound::STATUS_PROCESSING)
                     ->update([
                         'status' => TrainingRound::STATUS_FAILED,
-                        'error' => '本轮回应生成超时，请重新发送。',
+                        'error' => $isSafetyProcessing
+                            ? '安全检查超时，请重新发送。'
+                            : '本轮回应生成超时，请重新发送。',
                         'updated_at' => now(),
                     ]);
 
                 $lockedSession->forceFill([
                     'status' => TrainingSession::STATUS_TRAINING,
-                    'feedback_error' => '本轮回应生成超时，请重新发送。',
+                    'feedback_error' => $isSafetyProcessing
+                        ? '安全检查超时，请重新发送。'
+                        : '本轮回应生成超时，请重新发送。',
                 ])->save();
 
                 return;

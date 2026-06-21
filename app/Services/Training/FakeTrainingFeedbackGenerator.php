@@ -11,10 +11,9 @@ class FakeTrainingFeedbackGenerator implements TrainingFeedbackGenerator
 {
     public function generate(TrainingSession $trainingSession): TrainingFeedbackResult
     {
-        // Safety classification is handled upstream in TrainingRoundController.
-        // By the time feedback generation runs, the session has already passed
-        // the safety check — urgent messages never reach this point (session
-        // is set to safety_hold before a TrainingRound is created).
+        // Safety classification is handled asynchronously before generation.
+        // By the time feedback generation runs, urgent messages have already
+        // moved the session and round into safety_hold.
         //
         // The LlmTrainingFeedbackGenerator also hardcodes safety_level='normal'
         // in parseFeedback() for the same reason: the LLM prompt for feedback

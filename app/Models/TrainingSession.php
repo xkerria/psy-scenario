@@ -83,6 +83,8 @@ class TrainingSession extends Model
 
     public const STATUS_TRAINING = 'training';
 
+    public const STATUS_SAFETY_PROCESSING = 'safety_processing';
+
     public const STATUS_ROUND_PROCESSING = 'round_processing';
 
     public const STATUS_REPORT_PROCESSING = 'report_processing';
@@ -113,6 +115,7 @@ class TrainingSession extends Model
         self::STATUS_GENERATING_GOALS,
         self::STATUS_SELECTING_GOAL,
         self::STATUS_TRAINING,
+        self::STATUS_SAFETY_PROCESSING,
         self::STATUS_ROUND_PROCESSING,
         self::STATUS_REPORT_PROCESSING,
         self::STATUS_FAILED,
@@ -125,6 +128,7 @@ class TrainingSession extends Model
      */
     public const PROCESSING_STATUSES = [
         self::STATUS_GENERATING_GOALS,
+        self::STATUS_SAFETY_PROCESSING,
         self::STATUS_ROUND_PROCESSING,
         self::STATUS_REPORT_PROCESSING,
     ];

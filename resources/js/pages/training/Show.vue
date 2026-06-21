@@ -43,7 +43,12 @@ type CoachFeedback = {
 type TrainingRound = {
     id: string;
     round_number: number;
-    status: 'processing' | 'completed' | 'failed';
+    status:
+        | 'safety_processing'
+        | 'processing'
+        | 'completed'
+        | 'failed'
+        | 'safety_hold';
     user_message: string;
     roleplay_response: string | null;
     coach_feedback: CoachFeedback | null;
@@ -72,6 +77,7 @@ type TrainingSession = {
         | 'generating_goals'
         | 'selecting_goal'
         | 'training'
+        | 'safety_processing'
         | 'round_processing'
         | 'report_processing'
         | 'completed'
@@ -123,6 +129,7 @@ const retryForm = useForm({});
 
 const processingStatuses = [
     'generating_goals',
+    'safety_processing',
     'round_processing',
     'report_processing',
 ];
@@ -532,6 +539,23 @@ function retryProcessing() {
             </article>
 
             <div
+                v-if="trainingSession.status === 'safety_processing'"
+                class="flex items-start gap-3"
+            >
+                <div
+                    class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                >
+                    <Bot class="size-4" />
+                </div>
+                <div
+                    class="flex items-center gap-3 rounded-2xl rounded-tl-sm border bg-background px-4 py-3 text-sm shadow-xs"
+                >
+                    <LoaderCircle class="size-4 animate-spin text-primary" />
+                    正在检查本轮内容是否适合继续角色训练…
+                </div>
+            </div>
+
+            <div
                 v-if="trainingSession.status === 'round_processing'"
                 class="flex items-start gap-3"
             >
@@ -576,7 +600,8 @@ function retryProcessing() {
                         表达包含较强情绪
                     </CardTitle>
                     <CardDescription class="text-amber-600">
-                        试试用"事实 + 感受 + 具体请求"的方式重新组织语言，沟通效果会更好。你仍然可以继续当前对话。
+                        试试用"事实 + 感受 +
+                        具体请求"的方式重新组织语言，沟通效果会更好。你仍然可以继续当前对话。
                     </CardDescription>
                 </CardHeader>
             </Card>

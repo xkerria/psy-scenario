@@ -191,6 +191,7 @@ class TrainingSessionController extends Controller
             TrainingSession::STATUS_GENERATING_GOALS => '生成目标中',
             TrainingSession::STATUS_SELECTING_GOAL => '选择目标',
             TrainingSession::STATUS_TRAINING => '对话训练中',
+            TrainingSession::STATUS_SAFETY_PROCESSING => '安全检查中',
             TrainingSession::STATUS_ROUND_PROCESSING => '生成回应中',
             TrainingSession::STATUS_REPORT_PROCESSING => '生成报告中',
             TrainingSession::STATUS_FAILED => '处理失败',

@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
-最后更新：2026-06-20
-当前分支：`feature/safety-classifier-v2`
+最后更新：2026-06-21
+当前分支：`dev`
 
 ## 文档职责
 
@@ -49,10 +49,10 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 当前会话状态：
 
 - 交互中：`selecting_concern`、`selecting_goal`、`training`
-- 处理中：`generating_goals`、`round_processing`、`report_processing`
+- 处理中：`generating_goals`、`safety_processing`、`round_processing`、`report_processing`
 - 终止：`completed`、`failed`、`safety_hold`
 
-轮次存储在独立的 `training_rounds` 记录中。处理中状态具备过期恢复，失败目标或报告可重试，失败轮次会将会话恢复为可交互状态。
+轮次存储在独立的 `training_rounds` 记录中。学员消息提交后先创建 `safety_processing` 轮次，由 `ClassifyTrainingRoundSafety` 在 `training` 队列异步分类；正常或需关注内容再投递角色扮演生成，紧急内容进入 `safety_hold`。分类与生成任务均在持久化前重新校验状态。处理中状态具备过期恢复，失败目标或报告可重试，失败安全分类或轮次生成会将会话恢复为可交互状态。
 
 ### 队列与 Horizon
 
@@ -167,6 +167,7 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - `app/Models/TrainingRound.php`
 - `app/Actions/Training/RecoverStaleTrainingSession.php`
 - `app/Jobs/GenerateTrainingGoals.php`
+- `app/Jobs/ClassifyTrainingRoundSafety.php`
 - `app/Jobs/GenerateTrainingRound.php`
 - `app/Jobs/GenerateTrainingReport.php`
 - `app/Services/Training/LlmTrainingConversationGenerator.php`
@@ -242,12 +243,13 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 
 ## 最新验证结果
 
-- Pest：150 通过，4 跳过，744 断言
+- Pest：155 通过，4 跳过，779 断言
 - Larastan：0 错误
 - Laravel Pint：通过
+- 本次修改的训练页和 Dashboard：ESLint、Prettier 通过
 - `git diff --check`：通过
-- 本次未修改前端路由或 Vue 代码，因此未重新运行 Wayfinder 和前端生产构建
-- Horizon：代码更新后已终止并由容器重新拉起
+- 本次未修改路由，因此无需重新生成 Wayfinder
+- 全量 `vue-tsc` 仍被安全关键词后台已有的 6 个类型错误阻断，集中在 `resources/js/pages/admin/safety-keywords/Edit.vue` 和 `Index.vue`
 
 已知构建警告：Rolldown 的 `INVALID_ANNOTATION` 来自 `node_modules/reka-ui/node_modules/@vueuse/core`。
 
@@ -258,6 +260,7 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - `safety_keywords` 词典当前通过命令和后台手动管理，后续可接入自动学习闭环（LLM 分类时自动建议新词）。
 - 配置生产环境 Horizon 进程监控和告警。
 - 审查并处理当前 Guzzle 安全公告。
+- 修复安全关键词后台已有的 Vue 类型错误，恢复全量 `npm run types:check`。
 - 添加 LLM 调用指标页面。
 - 在将后台数据视为仅管理员可访问之前，实现角色或权限模型。
 - 添加过期训练会话、轮次、评估和 LLM 调用记录的保留清理。
