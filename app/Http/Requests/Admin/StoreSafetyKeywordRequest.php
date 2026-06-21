@@ -2,11 +2,11 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\AdminFormRequest;
 use App\Models\SafetyKeyword;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class StoreSafetyKeywordRequest extends FormRequest
+class StoreSafetyKeywordRequest extends AdminFormRequest
 {
     /**
      * @return array<string, mixed>

@@ -23,6 +23,7 @@ use App\Http\Controllers\Training\TrainingSessionConcernController;
 use App\Http\Controllers\Training\TrainingSessionController;
 use App\Http\Controllers\Training\TrainingSessionGoalController;
 use App\Http\Controllers\TrainingSettingController;
+use App\Http\Middleware\AuditAdminRequest;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
@@ -49,7 +50,7 @@ Route::post('training/sessions/{trainingSession}/retry', RetryTrainingSessionCon
     ->middleware('throttle:10,1')
     ->name('training.sessions.retry');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::class])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::get('queue-monitor', QueueMonitorController::class)->name('queue-monitor');
 

@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
 最后更新：2026-06-21
-当前分支：`dev`
+当前分支：`feature/admin-access-audit`
 
 ## 文档职责
 
@@ -59,7 +59,7 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 - 训练目标、轮次和报告任务使用 Redis `training` 队列。
 - Prompt 评估案例使用独立 Redis `evaluations` 队列。
 - Horizon 提供队列监控、失败任务详情和重试工具。
-- 仪表盘通过现有 `auth`、`verified` 和 `viewHorizon` Gate 保护。
+- 仪表盘通过 `auth`、`verified`、`can:access-admin` 和 `viewHorizon` Gate 保护。
 - Sail 包含专用 Horizon 服务。
 
 ### LLM 提供商
@@ -157,7 +157,17 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - Prompt 评估
 - Horizon 队列监控
 
-后台当前只有 `auth` 和 `verified` 边界，尚未实现角色或管理员权限模型。
+公开注册已关闭。后台统一使用 `User::isAdministrator()` 与 `access-admin` Gate；所有后台路由同时经过 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。Horizon 的 `viewHorizon` Gate 委托相同能力。
+
+管理员通过以下命令授予或撤销：
+
+```bash
+sail artisan user:create-admin user@example.com --name="管理员"
+sail artisan user:grant-admin user@example.com
+sail artisan user:grant-admin user@example.com --revoke
+```
+
+敏感后台行为写入 `admin_audit_logs`，当前覆盖训练数据查看、Prompt 查看与生命周期操作、Prompt 评估、安全关键词、LLM Provider 和 API Key 变更、训练设置及 Horizon 入口。审计只保存动作、操作者、目标、路由、IP、User-Agent 和脱敏元数据。
 
 ## 当前实现关键文件
 
@@ -225,6 +235,18 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - `app/Http/Controllers/QueueMonitorController.php`
 - `compose.yaml`
 
+### 后台授权与审计
+
+- `app/Actions/Admin/RecordAdminAudit.php`
+- `app/Console/Commands/CreateAdministratorCommand.php`
+- `app/Console/Commands/GrantAdministratorCommand.php`
+- `app/Http/Middleware/AuditAdminRequest.php`
+- `app/Http/Requests/AdminFormRequest.php`
+- `app/Models/AdminAuditLog.php`
+- `app/Models/User.php`
+- `tests/Feature/AdminAuthorizationTest.php`
+- `tests/Feature/AdminAuditLogTest.php`
+
 ## 本阶段数据库变更
 
 - `2026_06_19_110336_create_training_rounds_table.php`
@@ -238,18 +260,24 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - `2026_06_20_083220_link_prompt_evaluation_runs_to_templates_and_batches.php`
 - `2026_06_20_085656_add_archived_at_to_prompt_templates_table.php`
 - `2026_06_20_100803_create_safety_keywords_table.php`
+- `2026_06_21_093615_add_is_admin_to_users_table.php`
+- `2026_06_21_093615_create_admin_audit_logs_table.php`
+- `2026_06_21_100737_change_admin_audit_log_subject_id_to_ulid.php`
 
 迁移已在 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- Pest：155 通过，4 跳过，779 断言
+- Pest：174 通过，4 跳过，897 断言
 - Larastan：0 错误
 - Laravel Pint：通过
-- 本次修改的训练页和 Dashboard：ESLint、Prettier 通过
+- 本次修改的 Vue/TypeScript 文件：ESLint、Prettier 通过
 - `git diff --check`：通过
-- 本次未修改路由，因此无需重新生成 Wayfinder
 - 全量 `vue-tsc` 仍被安全关键词后台已有的 6 个类型错误阻断，集中在 `resources/js/pages/admin/safety-keywords/Edit.vue` 和 `Index.vue`
+- Wayfinder 已在 Sail 内重新生成；公开注册路由已不存在
+- Sail 前端生产构建通过；保留已知 Rolldown `INVALID_ANNOTATION` 警告
+
+本地 MySQL 已执行管理员与审计迁移，审计目标 ID 已修正为 ULID 兼容类型。迁移不会自动提升历史账号；当前本地数据库有 1 个管理员账号。
 
 已知构建警告：Rolldown 的 `INVALID_ANNOTATION` 来自 `node_modules/reka-ui/node_modules/@vueuse/core`。
 
@@ -262,7 +290,6 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - 审查并处理当前 Guzzle 安全公告。
 - 修复安全关键词后台已有的 Vue 类型错误，恢复全量 `npm run types:check`。
 - 添加 LLM 调用指标页面。
-- 在将后台数据视为仅管理员可访问之前，实现角色或权限模型。
 - 添加过期训练会话、轮次、评估和 LLM 调用记录的保留清理。
 
 ## 新对话交接步骤

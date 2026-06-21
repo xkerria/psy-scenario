@@ -42,7 +42,7 @@
 - 使用异步反馈的生产环境部署必须在持久进程管理器下运行 `php artisan horizon`。
 - Horizon Worker 是长生命周期进程。每次部署或代码更新后使用 `php artisan horizon:terminate` 终止它们；进程管理器随后必须用新代码重启 Horizon。
 - 对于专用 Sail 服务，运行 `./vendor/bin/sail exec horizon php artisan horizon:terminate` 使终止信号瞄准 Horizon 容器。
-- Horizon 仪表盘和 API 路由保持在现有 `auth`、`verified` 中间件边界和 `viewHorizon` Gate 之后。应用目前没有角色或管理员权限模型。
+- Horizon 仪表盘和 API 路由保持在 `auth`、`verified`、`can:access-admin` 中间件边界和 `viewHorizon` Gate 之后。`viewHorizon` 必须委托统一的 `access-admin` Gate，不得维护第二套管理员判断。
 - 使用 Horizon 内置的失败任务详情、重试、批量重试和删除操作，不要创建第二个失败任务管理实现。
 - `horizon:snapshot` 每五分钟调度一次，超过七天的数据库失败任务记录每日清理。未经检查持久化训练状态是否仍允许安全重新执行的情况下，绝不自动重试或删除单个失败任务。
 
@@ -66,7 +66,7 @@
 - 关键词可通过后台 `/admin/safety-keywords` CRUD 管理，也可通过 `sail artisan safety:seed-keywords` 命令或后台"AI 重新生成"按钮批量生成。
 - AI 关键词生成通过 `RegenerateSafetyKeywords` Job 异步投递到 `evaluations` 队列，其 Prompt 模板以 `safety_seed` 类型存储在 `prompt_templates` 表中。
 - 安全关键词的 LLM 调用、模板解析、JSON 解析和持久化统一通过 `SafetyKeywordGenerator` 完成。命令、队列任务和 Prompt 评估器不得各自实现第二套生成路径。
-- `FakeTrainingFeedbackGenerator` 不再包含安全分类逻辑——安全分类统一在 `TrainingRoundController::store()` 中完成，反馈生成时消息已通过安全审查。
+- `FakeTrainingFeedbackGenerator` 不再包含安全分类逻辑——安全分类统一由 `ClassifyTrainingRoundSafety` 队列任务完成，反馈生成时消息已通过安全审查。
 - 不要在 `FakeTrainingFeedbackGenerator` 或 `LlmTrainingFeedbackGenerator::parseFeedback()` 中实现第二套安全判断。`parseFeedback()` 的 `safety_level` 始终为 `'normal'`。
 
 ## LLM 隐私
@@ -76,7 +76,7 @@
 - 当提供商配置、传输或结构化输出验证失败时，始终将确定性本地反馈生成器作为兜底方案。
 - 绝不要将已保存的 LLM API Key 返回给前端。保存后凭证输入框保持为空，仅暴露安全的脱敏预览。
 - 提供商连接测试必须使用最后保存的 API Key、Base URL 和模型。不得将未保存的凭证或配置修改作为测试请求的一部分发送。
-- 提供商连接测试保持在现有 `auth`、`verified` 中间件边界之后，对端点进行限流，并复用已配置的提供商客户端而非实现单独的传输路径。
+- 提供商连接测试保持在 `auth`、`verified`、`can:access-admin` 中间件边界之后，对端点进行限流，并复用已配置的提供商客户端而非实现单独的传输路径。
 - 连接测试响应必须始终包含非空、用户安全的消息和脱敏错误代码。不得暴露上游响应体、凭证或异常消息，不得为健康检查创建常规 `llm_calls` 诊断记录。
 - 连接测试的 token 预算必须足够大，使推理模型能返回可见的最终内容；当前健康检查使用 128 输出 token。
 
@@ -104,7 +104,12 @@
 
 ## 后台授权
 
-- 当前后台管理路由使用 `auth` 和 `verified` 中间件边界。在显式实现角色或权限模型之前，不得暗示基于角色或仅管理员的授权。
+- `User::isAdministrator()` 和 `access-admin` Gate 是后台管理员权限的唯一判断入口。不得在 Controller、Middleware、Form Request 或 Horizon 中直接重复判断 `is_admin`。
+- 所有后台管理路由必须同时使用 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。个人资料与密码设置路由不属于后台管理路由。
+- 所有后台写操作使用的 Form Request 必须继承 `AdminFormRequest`，不得仅判断用户是否已登录。
+- 公开注册保持关闭。初始管理员由受信任的运维人员通过交互式 `sail artisan user:create-admin <邮箱> --name="<姓名>"` 创建；已有账号通过 `sail artisan user:grant-admin <邮箱>` 授予，可用 `--revoke` 撤销。
+- Prompt 激活/版本操作、LLM 提供商及凭证变更、训练数据查看、Horizon 访问等后台敏感操作必须写入 `admin_audit_logs`。
+- 审计日志不得保存 API Key、Prompt 完整内容、学员消息或其他敏感请求正文。凭证变更只记录是否发生修改。
 
 ## 验证
 

@@ -2,21 +2,13 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\AdminFormRequest;
 use App\Models\TrainingSession;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class IndexTrainingSessionRequest extends FormRequest
+class IndexTrainingSessionRequest extends AdminFormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return $this->user() !== null;
-    }
-
     /**
      * Get the validation rules that apply to the request.
      *

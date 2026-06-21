@@ -46,7 +46,7 @@ test('guests cannot access safety keywords pages', function (): void {
 // ─── Index ─────────────────────────────────────────
 
 test('verified users can view the safety keywords index', function (): void {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.safety-keywords.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -61,7 +61,7 @@ test('verified users can view the safety keywords index', function (): void {
 });
 
 test('safety keywords can be filtered by level', function (): void {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.safety-keywords.index', ['level' => 'urgent']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -71,7 +71,7 @@ test('safety keywords can be filtered by level', function (): void {
 });
 
 test('safety keywords can be filtered by category', function (): void {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.safety-keywords.index', ['category' => 'violence']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -81,7 +81,7 @@ test('safety keywords can be filtered by category', function (): void {
 });
 
 test('safety keywords can be filtered by source', function (): void {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.safety-keywords.index', ['source' => 'ai_seed']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -93,7 +93,7 @@ test('safety keywords can be filtered by source', function (): void {
 // ─── Create / Store ────────────────────────────────
 
 test('verified users can view the create page', function (): void {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.safety-keywords.create'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -103,7 +103,7 @@ test('verified users can view the create page', function (): void {
 });
 
 test('verified users can store a new keyword', function (): void {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->post(route('admin.safety-keywords.store'), [
             'pattern' => '紫砂',
             'level' => SafetyKeyword::LEVEL_URGENT,
@@ -120,7 +120,7 @@ test('verified users can store a new keyword', function (): void {
 });
 
 test('store validates required fields', function (): void {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->post(route('admin.safety-keywords.store'), [])
         ->assertSessionHasErrors(['pattern', 'level', 'category']);
 });
@@ -130,7 +130,7 @@ test('store validates required fields', function (): void {
 test('verified users can view the edit page', function (): void {
     $kw = SafetyKeyword::query()->where('pattern', '跳楼')->firstOrFail();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->get(route('admin.safety-keywords.edit', $kw))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -143,7 +143,7 @@ test('verified users can view the edit page', function (): void {
 test('verified users can update a keyword', function (): void {
     $kw = SafetyKeyword::query()->where('pattern', '跳楼')->firstOrFail();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->patch(route('admin.safety-keywords.update', $kw), [
             'pattern' => '跳楼自杀',
             'level' => SafetyKeyword::LEVEL_URGENT,
@@ -160,7 +160,7 @@ test('verified users can update a keyword', function (): void {
 test('update validates required fields', function (): void {
     $kw = SafetyKeyword::query()->where('pattern', '跳楼')->firstOrFail();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->patch(route('admin.safety-keywords.update', $kw), [])
         ->assertSessionHasErrors(['pattern', 'level', 'category']);
 });
@@ -170,7 +170,7 @@ test('update validates required fields', function (): void {
 test('verified users can delete a keyword', function (): void {
     $kw = SafetyKeyword::query()->where('pattern', '旧词')->firstOrFail();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->delete(route('admin.safety-keywords.destroy', $kw))
         ->assertRedirect(route('admin.safety-keywords.index'));
 

@@ -9,9 +9,9 @@ test('guests cannot manage training settings', function () {
         ->assertRedirect(route('login'));
 });
 
-test('authenticated users can update the maximum training rounds', function () {
+test('administrators can update the maximum training rounds', function () {
     $this->withoutVite();
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
 
     $this->actingAs($user)
         ->get(route('training-settings.edit'))
@@ -32,7 +32,7 @@ test('authenticated users can update the maximum training rounds', function () {
 });
 
 test('maximum training rounds must remain inside the supported range', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
 
     $this->actingAs($user)
         ->patch(route('training-settings.update'), [

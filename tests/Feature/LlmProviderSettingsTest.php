@@ -17,7 +17,7 @@ test('guests are redirected from llm provider settings', function () {
 test('authenticated users can view default llm providers', function () {
     $this->withoutVite();
 
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
 
     $this->actingAs($user)
         ->get(route('llm-providers.index'))
@@ -35,7 +35,7 @@ test('authenticated users can view default llm providers', function () {
 });
 
 test('provider configuration can be updated with an encrypted api key', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
     app(EnsureDefaultLlmProviders::class)();
 
     $provider = LlmProvider::query()
@@ -70,7 +70,7 @@ test('provider configuration can be updated with an encrypted api key', function
 });
 
 test('blank api key update keeps the existing credential', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
     app(EnsureDefaultLlmProviders::class)();
 
     $provider = LlmProvider::query()
@@ -95,7 +95,7 @@ test('blank api key update keeps the existing credential', function () {
 });
 
 test('custom provider can be created and activated', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
     app(EnsureDefaultLlmProviders::class)();
 
     $this->actingAs($user)
@@ -125,7 +125,7 @@ test('custom provider can be created and activated', function () {
 });
 
 test('active model must be present in the supported model list', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
     app(EnsureDefaultLlmProviders::class)();
 
     $provider = LlmProvider::query()
@@ -148,7 +148,7 @@ test('active model must be present in the supported model list', function () {
 });
 
 test('setting a default provider enables it and clears the previous default', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->administrator()->create();
     app(EnsureDefaultLlmProviders::class)();
 
     $openAi = LlmProvider::query()
@@ -205,7 +205,7 @@ test('authenticated users can test a saved OpenAI-compatible provider connection
         'priority' => 10,
     ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->postJson(route('llm-providers.test-connection', $provider))
         ->assertOk()
         ->assertJson([
@@ -234,7 +234,7 @@ test('connection test rejects providers without a saved API key without sending 
         ->where('provider', LlmProvider::PROVIDER_OPENAI)
         ->firstOrFail();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->postJson(route('llm-providers.test-connection', $provider))
         ->assertBadRequest()
         ->assertJson([
@@ -267,7 +267,7 @@ test('connection test returns a sanitized authentication failure', function () {
         'priority' => 10,
     ]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(User::factory()->administrator()->create())
         ->postJson(route('llm-providers.test-connection', $provider))
         ->assertStatus(502)
         ->assertJson([

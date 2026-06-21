@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import {
     BookOpen,
     Bot,
@@ -33,6 +33,8 @@ import { index as trainingSessionsIndex } from '@/routes/admin/training-sessions
 import { index as llmProvidersIndex } from '@/routes/llm-providers';
 import { edit as trainingSettingsEdit } from '@/routes/training-settings';
 import type { NavItem } from '@/types';
+
+const page = usePage();
 
 const mainNavItems: NavItem[] = [
     {
@@ -77,6 +79,8 @@ const mainNavItems: NavItem[] = [
     },
 ];
 
+const logoHref = page.props.auth.user.is_admin ? dashboard() : '/';
+
 const footerNavItems: NavItem[] = [
     {
         title: 'Repository',
@@ -97,7 +101,7 @@ const footerNavItems: NavItem[] = [
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="dashboard()">
+                        <Link :href="logoHref">
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>
@@ -106,7 +110,10 @@ const footerNavItems: NavItem[] = [
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :items="mainNavItems" />
+            <NavMain
+                v-if="page.props.auth.user.is_admin"
+                :items="mainNavItems"
+            />
         </SidebarContent>
 
         <SidebarFooter>

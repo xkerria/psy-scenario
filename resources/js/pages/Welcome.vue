@@ -2,7 +2,8 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { dashboard, login, register } from '@/routes';
+import { dashboard, login } from '@/routes';
+import { edit as profileEdit } from '@/routes/profile';
 import { index as trainingIndex } from '@/routes/training';
 </script>
 
@@ -18,25 +19,26 @@ import { index as trainingIndex } from '@/routes/training';
                 <nav class="flex items-center gap-3 text-sm">
                     <Link
                         v-if="$page.props.auth.user"
-                        :href="dashboard()"
+                        :href="
+                            $page.props.auth.user.is_admin
+                                ? dashboard()
+                                : profileEdit()
+                        "
                         class="text-muted-foreground hover:text-foreground"
                     >
-                        Dashboard
+                        {{
+                            $page.props.auth.user.is_admin
+                                ? 'Dashboard'
+                                : '个人设置'
+                        }}
                     </Link>
-                    <template v-else>
-                        <Link
-                            :href="login()"
-                            class="text-muted-foreground hover:text-foreground"
-                        >
-                            登录
-                        </Link>
-                        <Link
-                            :href="register()"
-                            class="text-muted-foreground hover:text-foreground"
-                        >
-                            注册
-                        </Link>
-                    </template>
+                    <Link
+                        v-else
+                        :href="login()"
+                        class="text-muted-foreground hover:text-foreground"
+                    >
+                        管理员登录
+                    </Link>
                 </nav>
             </header>
 

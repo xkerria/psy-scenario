@@ -2,22 +2,14 @@
 
 namespace App\Http\Requests\LlmProvider;
 
+use App\Http\Requests\AdminFormRequest;
 use App\Models\LlmProvider;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
 
-class UpdateLlmProviderRequest extends FormRequest
+class UpdateLlmProviderRequest extends AdminFormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     /**
      * Get the validation rules that apply to the request.
      *

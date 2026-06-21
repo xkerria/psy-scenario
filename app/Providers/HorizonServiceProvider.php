@@ -23,6 +23,9 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
      */
     protected function gate(): void
     {
-        Gate::define('viewHorizon', fn (User $user): bool => $user->hasVerifiedEmail());
+        Gate::define(
+            'viewHorizon',
+            fn (User $user): bool => Gate::forUser($user)->allows('access-admin'),
+        );
     }
 }
