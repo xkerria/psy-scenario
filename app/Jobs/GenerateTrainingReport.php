@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Actions\Analytics\RecordProductEvent;
+use App\Jobs\Concerns\HasLlmProviderRateLimits;
 use App\LlmOperation;
 use App\Models\TrainingSession;
 use App\Services\Training\LlmTrainingConversationGenerator;
@@ -15,9 +16,10 @@ use Throwable;
 
 class GenerateTrainingReport implements ShouldBeUnique, ShouldQueue
 {
+    use HasLlmProviderRateLimits;
     use Queueable;
 
-    public int $tries = 2;
+    public int $tries = 10;
 
     public int $timeout = 45;
 

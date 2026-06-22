@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Exceptions\LlmBudgetExceededException;
+use App\Jobs\Concerns\HasLlmProviderRateLimits;
 use App\LlmOperation;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
@@ -17,6 +18,7 @@ use Throwable;
 
 class ClassifyTrainingRoundSafety implements ShouldBeUnique, ShouldQueue
 {
+    use HasLlmProviderRateLimits;
     use Queueable;
 
     /**
@@ -24,7 +26,7 @@ class ClassifyTrainingRoundSafety implements ShouldBeUnique, ShouldQueue
      */
     public array $backoff = [5];
 
-    public int $tries = 2;
+    public int $tries = 10;
 
     public int $timeout = 45;
 

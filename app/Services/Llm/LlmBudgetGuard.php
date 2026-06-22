@@ -58,6 +58,13 @@ class LlmBudgetGuard
             }
 
             if ($existingReservation !== null) {
+                if ($existingReservation->status === LlmUsageLedger::STATUS_RESERVED) {
+                    $existingReservation->forceFill([
+                        'provider' => $provider->provider,
+                        'model' => (string) $provider->default_model,
+                    ])->save();
+                }
+
                 return $existingReservation;
             }
 

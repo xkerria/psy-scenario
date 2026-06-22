@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Actions\Analytics\RecordProductEvent;
 use App\Exceptions\LlmBudgetExceededException;
+use App\Jobs\Concerns\HasLlmProviderRateLimits;
 use App\LlmOperation;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
@@ -18,9 +19,10 @@ use Throwable;
 
 class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
 {
+    use HasLlmProviderRateLimits;
     use Queueable;
 
-    public int $tries = 2;
+    public int $tries = 10;
 
     public int $timeout = 45;
 

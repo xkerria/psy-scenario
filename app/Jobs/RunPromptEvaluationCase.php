@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\HasLlmProviderRateLimits;
 use App\LlmOperation;
 use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
@@ -16,9 +17,10 @@ use Throwable;
 
 class RunPromptEvaluationCase implements ShouldBeUnique, ShouldQueue
 {
+    use HasLlmProviderRateLimits;
     use Queueable;
 
-    public int $tries = 2;
+    public int $tries = 10;
 
     public int $timeout = 45;
 

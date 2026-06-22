@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\HasLlmProviderRateLimits;
 use App\LlmOperation;
 use App\Services\Llm\LlmUsageReservationManager;
 use App\Services\Training\SafetyKeywordGenerator;
@@ -12,9 +13,10 @@ use Throwable;
 
 class RegenerateSafetyKeywords implements ShouldQueue
 {
+    use HasLlmProviderRateLimits;
     use Queueable;
 
-    public int $tries = 1;
+    public int $tries = 10;
 
     public int $maxExceptions = 1;
 
