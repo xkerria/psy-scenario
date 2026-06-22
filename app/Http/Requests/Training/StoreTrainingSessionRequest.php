@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Training;
 
+use App\Models\TrainingSession;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -13,7 +14,7 @@ class StoreTrainingSessionRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('create', TrainingSession::class) ?? false;
     }
 
     /**

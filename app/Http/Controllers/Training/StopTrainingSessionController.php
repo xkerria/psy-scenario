@@ -8,12 +8,13 @@ use App\Models\TrainingSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class StopTrainingSessionController extends Controller
 {
     public function __invoke(Request $request, TrainingSession $trainingSession): RedirectResponse
     {
-        abort_unless($request->cookie('training_visitor_id') === $trainingSession->visitor_id, 403);
+        Gate::authorize('update', $trainingSession);
 
         DB::transaction(function () use ($trainingSession): void {
             $lockedSession = TrainingSession::query()->lockForUpdate()->findOrFail($trainingSession->id);

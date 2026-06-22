@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property string $id
+ * @property string|null $user_id
  * @property string $visitor_id
  * @property string $training_topic_id
  * @property string $training_scenario_id
@@ -44,6 +45,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'visitor_id',
+    'user_id',
     'training_topic_id',
     'training_scenario_id',
     'delete_token_hash',
@@ -132,6 +134,14 @@ class TrainingSession extends Model
         self::STATUS_ROUND_PROCESSING,
         self::STATUS_REPORT_PROCESSING,
     ];
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 
     /**
      * @return BelongsTo<TrainingTopic, $this>

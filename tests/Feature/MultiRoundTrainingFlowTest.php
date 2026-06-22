@@ -6,6 +6,7 @@ use App\Jobs\GenerateTrainingGoals;
 use App\Jobs\GenerateTrainingRound;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
+use App\Models\User;
 use App\Services\Training\TrainingSafetyClassifier;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -16,6 +17,7 @@ function createSelectableTrainingSession(): TrainingSession
     $scenario = $topic->scenarios()->firstOrFail();
 
     return TrainingSession::query()->create([
+        'user_id' => auth()->id(),
         'visitor_id' => (string) str()->ulid(),
         'training_topic_id' => $topic->id,
         'training_scenario_id' => $scenario->id,
@@ -26,6 +28,10 @@ function createSelectableTrainingSession(): TrainingSession
         'expires_at' => now()->addDays(30),
     ]);
 }
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
 
 test('selecting a concern queues goal generation after changing state', function () {
     Queue::fake();

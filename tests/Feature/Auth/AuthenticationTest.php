@@ -19,6 +19,17 @@ test('users can authenticate using the login screen', function () {
     ]);
 
     $this->assertAuthenticated();
+    $response->assertRedirect(route('training.sessions.index', absolute: false));
+});
+
+test('administrators are redirected to the dashboard after login', function () {
+    $administrator = User::factory()->administrator()->create();
+
+    $response = $this->post(route('login.store'), [
+        'email' => $administrator->email,
+        'password' => 'password',
+    ]);
+
     $response->assertRedirect(route('dashboard', absolute: false));
 });
 

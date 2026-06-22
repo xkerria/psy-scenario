@@ -16,7 +16,6 @@ class TrainingRoundController extends Controller
         StoreTrainingRoundRequest $request,
         TrainingSession $trainingSession,
     ): RedirectResponse {
-        $this->authorizeVisitor($request, $trainingSession);
         $message = $request->validated('message');
 
         DB::transaction(function () use ($trainingSession, $message): void {
@@ -63,10 +62,5 @@ class TrainingRoundController extends Controller
         });
 
         return to_route('training.sessions.show', $trainingSession);
-    }
-
-    private function authorizeVisitor(StoreTrainingRoundRequest $request, TrainingSession $trainingSession): void
-    {
-        abort_unless($request->cookie('training_visitor_id') === $trainingSession->visitor_id, 403);
     }
 }

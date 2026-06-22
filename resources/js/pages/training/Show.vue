@@ -23,7 +23,13 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { index } from '@/routes/training';
-import { concern, goal, retry, stop } from '@/routes/training/sessions';
+import {
+    concern,
+    goal,
+    index as sessionsIndex,
+    retry,
+    stop,
+} from '@/routes/training/sessions';
 import { store as storeRound } from '@/routes/training/sessions/rounds';
 
 type GoalOption = {
@@ -238,7 +244,7 @@ function retryProcessing() {
             >
                 <div class="flex min-w-0 items-center gap-3">
                     <Button variant="ghost" size="icon" as-child>
-                        <Link :href="index()">
+                        <Link :href="sessionsIndex()">
                             <ArrowLeft class="size-4" />
                         </Link>
                     </Button>

@@ -3,8 +3,8 @@ import { Head, Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { dashboard, login } from '@/routes';
-import { edit as profileEdit } from '@/routes/profile';
 import { index as trainingIndex } from '@/routes/training';
+import { index as learnerSessionsIndex } from '@/routes/training/sessions';
 </script>
 
 <template>
@@ -22,14 +22,14 @@ import { index as trainingIndex } from '@/routes/training';
                         :href="
                             $page.props.auth.user.is_admin
                                 ? dashboard()
-                                : profileEdit()
+                                : learnerSessionsIndex()
                         "
                         class="text-muted-foreground hover:text-foreground"
                     >
                         {{
                             $page.props.auth.user.is_admin
                                 ? 'Dashboard'
-                                : '个人设置'
+                                : '我的训练'
                         }}
                     </Link>
                     <Link
@@ -37,7 +37,7 @@ import { index as trainingIndex } from '@/routes/training';
                         :href="login()"
                         class="text-muted-foreground hover:text-foreground"
                     >
-                        管理员登录
+                        学员登录
                     </Link>
                 </nav>
             </header>
@@ -70,7 +70,23 @@ import { index as trainingIndex } from '@/routes/training';
                             >
                         </Button>
                         <Button size="lg" variant="outline" as-child>
-                            <Link :href="login()">进入后台</Link>
+                            <Link
+                                :href="
+                                    $page.props.auth.user
+                                        ? $page.props.auth.user.is_admin
+                                            ? dashboard()
+                                            : learnerSessionsIndex()
+                                        : login()
+                                "
+                            >
+                                {{
+                                    $page.props.auth.user
+                                        ? $page.props.auth.user.is_admin
+                                            ? '进入后台'
+                                            : '查看我的训练'
+                                        : '受邀学员登录'
+                                }}
+                            </Link>
                         </Button>
                     </div>
                 </div>
@@ -101,10 +117,11 @@ import { index as trainingIndex } from '@/routes/training';
                             </p>
                         </div>
                         <div class="rounded-lg border p-4">
-                            <p class="font-medium text-foreground">匿名训练</p>
+                            <p class="font-medium text-foreground">
+                                邀请制学员
+                            </p>
                             <p class="mt-1">
-                                使用加密 Cookie
-                                识别本机训练会话，不采集姓名、学号或手机号。
+                                匿名访客只浏览场景；受邀并完成邮箱验证的学员可训练、继续和管理自己的记录。
                             </p>
                         </div>
                     </CardContent>

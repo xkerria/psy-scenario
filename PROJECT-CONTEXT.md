@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
-最后更新：2026-06-21
-当前分支：`feature/admin-access-audit`
+最后更新：2026-06-22
+当前分支：`feature/invited-learners`
 
 ## 文档职责
 
@@ -16,7 +16,7 @@
 
 PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心理沟通技能训练。
 
-当前产品形态是对话式训练 MVP：匿名学员选择场景和心理关切，AI 生成情境化目标，学员完成有界多轮角色扮演，系统提供每轮教练反馈和最终报告。
+当前产品形态是邀请制对话训练 MVP：匿名访客可浏览场景，受邀且已验证邮箱的学员选择场景和心理关切，AI 生成情境化目标，学员完成有界多轮角色扮演，系统提供每轮教练反馈和最终报告。
 
 ## 技术栈快照
 
@@ -45,6 +45,16 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 4. 进行多轮角色扮演。
 5. 每轮展示室友回复和独立教练反馈。
 6. 用户主动停止或达到轮次上限后异步生成最终报告。
+
+学员准入与数据归属：
+
+- 公开注册保持关闭，学员由管理员在 `/admin/learners` 创建。
+- 管理员可立即发送密码设置与邮箱验证邮件、稍后重发邀请，或在已线下确认邮箱归属时直接标记已验证。
+- 匿名访客只能访问首页和训练场景浏览页。
+- 创建、查看、继续、停止、重试和删除训练会话均要求登录并完成邮箱验证。
+- 新训练会话通过 `training_sessions.user_id` 绑定学员；该字段保持 nullable 以兼容历史匿名记录。
+- `TrainingSessionPolicy` 是会话所有权授权的统一入口。历史匿名记录只允许管理员查看，不会自动转移给学员。
+- 学员可在 `/training/sessions` 查看历史、继续未完成训练、查看报告或删除记录。
 
 当前会话状态：
 
@@ -150,6 +160,7 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 当前后台包含：
 
 - Dashboard
+- 邀请制学员管理
 - 训练会话列表和详情
 - LLM Providers
 - 训练设置
@@ -158,6 +169,8 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - Horizon 队列监控
 
 公开注册已关闭。后台统一使用 `User::isAdministrator()` 与 `access-admin` Gate；所有后台路由同时经过 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。Horizon 的 `viewHorizon` Gate 委托相同能力。
+
+学员管理支持创建账号、发送或重发密码设置与邮箱验证邀请、管理员标记邮箱已验证。相关操作写入 `admin_audit_logs`。
 
 管理员通过以下命令授予或撤销：
 
@@ -247,6 +260,21 @@ sail artisan user:grant-admin user@example.com --revoke
 - `tests/Feature/AdminAuthorizationTest.php`
 - `tests/Feature/AdminAuditLogTest.php`
 
+### 邀请制学员
+
+- `app/Actions/Admin/CreateLearner.php`
+- `app/Actions/Admin/SendLearnerInvitation.php`
+- `app/Http/Controllers/Admin/LearnerController.php`
+- `app/Http/Controllers/Admin/InviteLearnerController.php`
+- `app/Http/Controllers/Admin/VerifyLearnerEmailController.php`
+- `app/Policies/TrainingSessionPolicy.php`
+- `app/Http/Responses/LoginResponse.php`
+- `app/Http/Responses/VerifyEmailResponse.php`
+- `resources/js/pages/admin/learners/Index.vue`
+- `resources/js/pages/training/Sessions.vue`
+- `tests/Feature/LearnerInvitationTest.php`
+- `tests/Feature/LearnerTrainingSessionTest.php`
+
 ## 本阶段数据库变更
 
 - `2026_06_19_110336_create_training_rounds_table.php`
@@ -263,19 +291,23 @@ sail artisan user:grant-admin user@example.com --revoke
 - `2026_06_21_093615_add_is_admin_to_users_table.php`
 - `2026_06_21_093615_create_admin_audit_logs_table.php`
 - `2026_06_21_100737_change_admin_audit_log_subject_id_to_ulid.php`
+- `2026_06_22_021639_add_user_id_to_training_sessions_table.php`
+- `2026_06_22_021640_add_invitation_fields_to_users_table.php`
 
 迁移已在 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- Pest：174 通过，4 跳过，897 断言
+- Pest：190 通过，4 跳过，996 断言
 - Larastan：0 错误
 - Laravel Pint：通过
-- 本次修改的 Vue/TypeScript 文件：ESLint、Prettier 通过
+- 本次修改的 Vue/TypeScript 文件：Sail 内 ESLint、Prettier 通过
 - `git diff --check`：通过
 - 全量 `vue-tsc` 仍被安全关键词后台已有的 6 个类型错误阻断，集中在 `resources/js/pages/admin/safety-keywords/Edit.vue` 和 `Index.vue`
 - Wayfinder 已在 Sail 内重新生成；公开注册路由已不存在
 - Sail 前端生产构建通过；保留已知 Rolldown `INVALID_ANNOTATION` 警告
+
+邀请制学员迁移已在本地 Sail MySQL 执行。
 
 本地 MySQL 已执行管理员与审计迁移，审计目标 ID 已修正为 ULID 兼容类型。迁移不会自动提升历史账号；当前本地数据库有 1 个管理员账号。
 

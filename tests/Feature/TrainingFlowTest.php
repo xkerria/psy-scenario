@@ -5,6 +5,7 @@ use App\Models\SafetyKeyword;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Models\TrainingSetting;
+use App\Models\User;
 use App\Services\Training\LlmSafetyClassifier;
 use App\Services\Training\TrainingSafetyClassifier;
 use Illuminate\Support\Str;
@@ -18,6 +19,9 @@ function startConversationTraining(TestCase $testCase): array
 {
     $topic = app(EnsureDefaultTrainingCatalog::class)();
     $scenario = $topic->scenarios()->orderBy('sort_order')->firstOrFail();
+    $learner = User::factory()->create();
+
+    $testCase->actingAs($learner);
 
     $testCase->post(route('training.sessions.store'), [
         'scenario_id' => $scenario->id,
@@ -55,7 +59,7 @@ function prepareConversationTraining(
     return $trainingSession->refresh();
 }
 
-test('guest can complete a multi-round training session and generate a report', function () {
+test('verified learner can complete a multi-round training session and generate a report', function () {
     ['trainingSession' => $trainingSession, 'cookie' => $cookie] = startConversationTraining($this);
 
     expect(Str::isUlid($trainingSession->id))->toBeTrue()
@@ -186,10 +190,10 @@ test('training catalog starts with scenario choices', function () {
         );
 });
 
-test('training sessions are only visible to the anonymous visitor cookie owner', function () {
+test('training sessions are only visible to their learner owner', function () {
     ['trainingSession' => $trainingSession] = startConversationTraining($this);
 
-    $this->withCookie('training_visitor_id', (string) Str::ulid())
+    $this->actingAs(User::factory()->create())
         ->get(route('training.sessions.show', $trainingSession))
         ->assertForbidden();
 });
