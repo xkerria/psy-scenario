@@ -3,11 +3,14 @@
 namespace App\Console\Commands;
 
 use App\Actions\Admin\RecordAdminAudit;
-use App\Actions\Fortify\CreateNewUser;
+use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 #[Signature('user:create-admin {email : 管理员邮箱} {--name= : 管理员姓名}')]
@@ -15,7 +18,6 @@ use Illuminate\Validation\ValidationException;
 class CreateAdministratorCommand extends Command
 {
     public function handle(
-        CreateNewUser $createNewUser,
         RecordAdminAudit $recordAdminAudit,
     ): int {
         $email = mb_strtolower(trim($this->argument('email')));
@@ -28,23 +30,33 @@ class CreateAdministratorCommand extends Command
 
         try {
             $user = DB::transaction(function () use (
-                $createNewUser,
                 $email,
                 $name,
                 $password,
                 $passwordConfirmation,
                 $recordAdminAudit,
             ) {
-                $user = $createNewUser->create([
+                $validated = Validator::make([
                     'name' => $name,
                     'email' => $email,
                     'password' => (string) $password,
                     'password_confirmation' => (string) $passwordConfirmation,
+                ], [
+                    'name' => ['required', 'string', 'max:255'],
+                    'email' => ['required', 'email', Rule::unique(User::class)],
+                    'password' => ['required', 'string', Password::default(), 'confirmed'],
+                ])->validate();
+
+                $user = User::query()->create([
+                    'name' => $validated['name'],
+                    'email' => $validated['email'],
+                    'password' => $validated['password'],
                 ]);
 
                 $user->forceFill([
                     'email_verified_at' => now(),
                     'is_admin' => true,
+                    'registration_source' => 'administrator',
                 ])->save();
 
                 $recordAdminAudit(

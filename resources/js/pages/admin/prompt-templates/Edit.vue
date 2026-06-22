@@ -12,11 +12,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
-import {
-    Alert,
-    AlertDescription,
-    AlertTitle,
-} from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -263,7 +259,8 @@ const formatDate = (value: string | null): string => {
                             评估此版本
                         </h2>
                         <p class="mt-1 text-sm text-muted-foreground">
-                            评估直接绑定 {{ template.version }}，不会改变线上激活模板。
+                            评估直接绑定
+                            {{ template.version }}，不会改变线上激活模板。
                         </p>
                     </div>
 
@@ -274,7 +271,9 @@ const formatDate = (value: string | null): string => {
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="fake">本地结构基线</SelectItem>
+                                <SelectItem value="fake"
+                                    >本地结构基线</SelectItem
+                                >
                                 <SelectItem value="live">真实 LLM</SelectItem>
                             </SelectContent>
                         </Select>
@@ -287,8 +286,12 @@ const formatDate = (value: string | null): string => {
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="regression">仅回归案例</SelectItem>
-                                <SelectItem value="all">全部活跃案例</SelectItem>
+                                <SelectItem value="regression"
+                                    >仅回归案例</SelectItem
+                                >
+                                <SelectItem value="all"
+                                    >全部活跃案例</SelectItem
+                                >
                             </SelectContent>
                         </Select>
                     </div>
@@ -296,7 +299,8 @@ const formatDate = (value: string | null): string => {
                     <Alert v-if="evaluationForm.mode === 'fake'">
                         <AlertTitle>本地基线不衡量 Prompt 文案质量</AlertTitle>
                         <AlertDescription>
-                            它适合验证数据结构和评估规则。发布前应至少运行一次真实 LLM 评估。
+                            它适合验证数据结构和评估规则。发布前应至少运行一次真实
+                            LLM 评估。
                         </AlertDescription>
                     </Alert>
 
@@ -315,9 +319,7 @@ const formatDate = (value: string | null): string => {
                     >
                         <Play class="size-4" />
                         {{
-                            evaluationForm.processing
-                                ? '正在提交…'
-                                : '运行评估'
+                            evaluationForm.processing ? '正在提交…' : '运行评估'
                         }}
                     </Button>
 
@@ -402,7 +404,9 @@ const formatDate = (value: string | null): string => {
                             <Badge variant="outline">{{ batch.status }}</Badge>
                         </div>
                         <div class="text-xs text-muted-foreground">
-                            进度 {{ batch.completed_cases }}/{{ batch.total_cases }}
+                            进度 {{ batch.completed_cases }}/{{
+                                batch.total_cases
+                            }}
                             · 通过 {{ batch.passed_cases }} · 失败
                             {{ batch.failed_cases }} · 错误
                             {{ batch.error_cases }}

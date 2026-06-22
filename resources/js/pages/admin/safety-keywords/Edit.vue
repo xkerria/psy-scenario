@@ -2,10 +2,10 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, Save } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
+import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import InputError from '@/components/InputError.vue';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -102,7 +102,7 @@ const submit = () => {
                             id="pattern"
                             v-model="form.pattern"
                             type="text"
-                            class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                             placeholder="例如：紫砂"
                             maxlength="255"
                             required
@@ -119,7 +119,11 @@ const submit = () => {
                         <Select
                             :model-value="form.level"
                             @update:model-value="
-                                (v: string) => (form.level = v)
+                                (value) => {
+                                    if (typeof value === 'string') {
+                                        form.level = value;
+                                    }
+                                }
                             "
                         >
                             <SelectTrigger id="level" class="w-48">
@@ -150,7 +154,11 @@ const submit = () => {
                         <Select
                             :model-value="form.category"
                             @update:model-value="
-                                (v: string) => (form.category = v)
+                                (value) => {
+                                    if (typeof value === 'string') {
+                                        form.category = value;
+                                    }
+                                }
                             "
                         >
                             <SelectTrigger id="category" class="w-48">
@@ -175,12 +183,8 @@ const submit = () => {
                             type="button"
                             role="switch"
                             :aria-checked="form.is_active"
-                            :class="
-                                form.is_active
-                                    ? 'bg-primary'
-                                    : 'bg-input'
-                            "
-                            class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            :class="form.is_active ? 'bg-primary' : 'bg-input'"
+                            class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
                             @click="form.is_active = !form.is_active"
                         >
                             <span
@@ -201,10 +205,7 @@ const submit = () => {
                     </div>
 
                     <div class="flex items-center gap-3">
-                        <Button
-                            type="submit"
-                            :disabled="form.processing"
-                        >
+                        <Button type="submit" :disabled="form.processing">
                             <Save class="size-4" />
                             {{
                                 form.processing

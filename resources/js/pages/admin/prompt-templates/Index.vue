@@ -46,7 +46,9 @@ const preview = (text: string, max = 120): string =>
     <Head title="Prompt 模板" />
 
     <div class="flex h-full flex-1 flex-col gap-6 overflow-x-auto p-4">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div
+            class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+        >
             <Heading
                 title="Prompt 模板"
                 description="管理不可变模板版本。历史版本可归档，只有未使用的独立草稿可永久删除。"
@@ -72,19 +74,27 @@ const preview = (text: string, max = 120): string =>
 
             <div
                 v-if="!grouped[type]?.length"
-                class="text-muted-foreground text-sm border rounded-lg p-4"
+                class="rounded-lg border p-4 text-sm text-muted-foreground"
             >
                 暂无模板。
             </div>
 
-            <div v-else class="border rounded-lg overflow-hidden">
+            <div v-else class="overflow-hidden rounded-lg border">
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50">
                         <tr>
-                            <th class="text-left px-4 py-2 font-medium">版本</th>
-                            <th class="text-left px-4 py-2 font-medium">System Prompt</th>
-                            <th class="text-left px-4 py-2 font-medium">状态</th>
-                            <th class="text-right px-4 py-2 font-medium w-20">操作</th>
+                            <th class="px-4 py-2 text-left font-medium">
+                                版本
+                            </th>
+                            <th class="px-4 py-2 text-left font-medium">
+                                System Prompt
+                            </th>
+                            <th class="px-4 py-2 text-left font-medium">
+                                状态
+                            </th>
+                            <th class="w-20 px-4 py-2 text-right font-medium">
+                                操作
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -94,10 +104,14 @@ const preview = (text: string, max = 120): string =>
                             class="border-t transition-colors hover:bg-muted/30"
                             :class="{ 'opacity-60': template.archived_at }"
                         >
-                            <td class="px-4 py-2.5 font-mono text-xs whitespace-nowrap">
+                            <td
+                                class="px-4 py-2.5 font-mono text-xs whitespace-nowrap"
+                            >
                                 {{ template.version }}
                             </td>
-                            <td class="px-4 py-2.5 text-muted-foreground max-w-md truncate">
+                            <td
+                                class="max-w-md truncate px-4 py-2.5 text-muted-foreground"
+                            >
                                 {{ preview(template.system_prompt) }}
                             </td>
                             <td class="px-4 py-2.5 whitespace-nowrap">
@@ -132,10 +146,15 @@ const preview = (text: string, max = 120): string =>
 
         <div
             v-if="Object.keys(typeOptions).every((t) => !grouped[t]?.length)"
-            class="border rounded-lg p-8 text-center text-muted-foreground"
+            class="rounded-lg border p-8 text-center text-muted-foreground"
         >
             <FileText class="mx-auto mb-2" :size="32" />
-            <p>还没有 Prompt 模板。请运行 <code class="bg-muted px-1 rounded">php artisan db:seed --class=PromptTemplateSeeder</code></p>
+            <p>
+                还没有 Prompt 模板。请运行
+                <code class="rounded bg-muted px-1"
+                    >php artisan db:seed --class=PromptTemplateSeeder</code
+                >
+            </p>
         </div>
     </div>
 </template>

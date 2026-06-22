@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowRight, Bot, MessageCircleMore, ShieldCheck } from '@lucide/vue';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
@@ -12,8 +12,9 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { home } from '@/routes';
-import { store } from '@/routes/training/sessions';
+import { home, login, register } from '@/routes';
+import { index as sessionsIndex, store } from '@/routes/training/sessions';
+import { notice as verificationNotice } from '@/routes/verification';
 
 type Scenario = {
     id: string;
@@ -36,10 +37,14 @@ const props = defineProps<{
     aiProvider: string | null;
 }>();
 
+const page = usePage();
 const form = useForm({
     scenario_id: '',
     consent_accepted: false,
 });
+
+const user = computed(() => page.props.auth.user);
+const canStartTraining = computed(() => Boolean(user.value?.email_verified_at));
 
 const selectedScenario = computed(() =>
     props.scenarios.find((scenario) => scenario.id === form.scenario_id),
@@ -51,6 +56,10 @@ function selectScenario(scenarioId: string) {
 }
 
 function submit() {
+    if (!canStartTraining.value) {
+        return;
+    }
+
     form.submit(store());
 }
 </script>
@@ -77,7 +86,9 @@ function submit() {
                     </div>
                 </div>
                 <Button variant="ghost" as-child>
-                    <Link :href="home()">返回首页</Link>
+                    <Link :href="canStartTraining ? sessionsIndex() : home()">
+                        {{ canStartTraining ? '我的训练' : '返回首页' }}
+                    </Link>
                 </Button>
             </header>
 
@@ -169,7 +180,7 @@ function submit() {
                         </CardHeader>
                     </Card>
 
-                    <Card>
+                    <Card v-if="canStartTraining">
                         <CardContent class="grid gap-4 pt-6">
                             <label
                                 class="flex items-start gap-3 text-sm leading-6 text-muted-foreground"
@@ -211,6 +222,42 @@ function submit() {
                                             : '进入训练对话'
                                     }}
                                     <ArrowRight class="size-4" />
+                                </Button>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card v-else>
+                        <CardContent class="grid gap-4 pt-6">
+                            <div class="grid gap-2">
+                                <p class="font-medium">
+                                    登录并验证邮箱后开始训练
+                                </p>
+                                <p
+                                    class="text-sm leading-6 text-muted-foreground"
+                                >
+                                    匿名访客可以浏览训练场景，但不能创建会话或调用
+                                    AI。注册并完成邮箱验证后即可开始训练。
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap gap-3 border-t pt-4">
+                                <Button v-if="!user" as-child>
+                                    <Link :href="login()">学员登录</Link>
+                                </Button>
+                                <Button
+                                    v-if="!user"
+                                    variant="secondary"
+                                    as-child
+                                >
+                                    <Link :href="register()">创建账号</Link>
+                                </Button>
+                                <Button v-else as-child>
+                                    <Link :href="verificationNotice()">
+                                        完成邮箱验证
+                                    </Link>
+                                </Button>
+                                <Button variant="outline" as-child>
+                                    <Link :href="home()">返回首页</Link>
                                 </Button>
                             </div>
                         </CardContent>

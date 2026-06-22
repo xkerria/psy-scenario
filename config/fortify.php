@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ThrottlePublicRegistration;
 use Laravel\Fortify\Features;
 
 return [
@@ -75,6 +76,11 @@ return [
 
     'home' => '/dashboard',
 
+    'redirects' => [
+        'register' => '/email/verify',
+        'email-verification' => '/training/sessions',
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Fortify Routes Prefix / Subdomain
@@ -101,7 +107,7 @@ return [
     |
     */
 
-    'middleware' => ['web'],
+    'middleware' => ['web', ThrottlePublicRegistration::class],
 
     /*
     |--------------------------------------------------------------------------
@@ -116,6 +122,7 @@ return [
 
     'limiters' => [
         'login' => 'login',
+        'verification' => 'verification',
     ],
 
     /*
@@ -143,6 +150,7 @@ return [
     */
 
     'features' => [
+        Features::registration(),
         Features::resetPasswords(),
         Features::emailVerification(),
     ],

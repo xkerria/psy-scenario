@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Actions\Analytics\RecordProductEvent;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Services\Training\LlmTrainingConversationGenerator;
@@ -40,10 +41,12 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
         return ['training', 'training-round:'.$this->trainingRoundId, 'operation:round'];
     }
 
-    public function handle(LlmTrainingConversationGenerator $generator): void
-    {
+    public function handle(
+        LlmTrainingConversationGenerator $generator,
+        ?RecordProductEvent $recordProductEvent = null,
+    ): void {
         $round = TrainingRound::query()
-            ->with(['trainingSession.scenario', 'trainingSession.rounds'])
+            ->with(['trainingSession.scenario', 'trainingSession.rounds', 'trainingSession.user'])
             ->findOrFail($this->trainingRoundId);
 
         if (
@@ -55,8 +58,9 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
 
         $result = $generator->round($round->trainingSession, $round);
         $shouldGenerateReport = false;
+        $didCompleteRound = false;
 
-        DB::transaction(function () use ($round, $result, &$shouldGenerateReport): void {
+        DB::transaction(function () use ($round, $result, &$shouldGenerateReport, &$didCompleteRound): void {
             $lockedRound = TrainingRound::query()->lockForUpdate()->findOrFail($round->id);
             $trainingSession = TrainingSession::query()
                 ->lockForUpdate()
@@ -100,7 +104,20 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
             }
 
             $trainingSession->save();
+            $didCompleteRound = true;
         });
+
+        if ($didCompleteRound && $recordProductEvent !== null) {
+            $recordProductEvent(
+                event: 'training.round_completed',
+                user: $round->trainingSession->user,
+                metadata: [
+                    'training_session_id' => $round->training_session_id,
+                    'round_number' => $round->round_number,
+                ],
+                visitorId: $round->trainingSession->visitor_id,
+            );
+        }
 
         if ($shouldGenerateReport) {
             GenerateTrainingReport::dispatch($round->training_session_id)->afterCommit();

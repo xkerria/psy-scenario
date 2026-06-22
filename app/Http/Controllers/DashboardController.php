@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LlmProvider;
+use App\Models\LlmUsageLedger;
 use App\Models\TrainingSession;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,6 +20,10 @@ class DashboardController extends Controller
             ->where('is_default', true)
             ->where('is_enabled', true)
             ->first();
+        $monthlyTokenUsage = (int) LlmUsageLedger::query()
+            ->where('created_at', '>=', now()->startOfMonth())
+            ->sum('charged_tokens');
+        $monthlyTokenBudget = (int) config('llm.monthly_token_budget');
 
         return Inertia::render('Dashboard', [
             'stats' => [
@@ -36,6 +41,14 @@ class DashboardController extends Controller
                     'model' => $activeProvider->default_model,
                     'configured' => $activeProvider->hasApiKey(),
                 ],
+            'llmBudget' => [
+                'used_tokens' => $monthlyTokenUsage,
+                'limit_tokens' => $monthlyTokenBudget,
+                'usage_percent' => $monthlyTokenBudget > 0
+                    ? min(100, (int) round(($monthlyTokenUsage / $monthlyTokenBudget) * 100))
+                    : 0,
+                'exhausted' => $monthlyTokenBudget > 0 && $monthlyTokenUsage >= $monthlyTokenBudget,
+            ],
             'recentSessions' => TrainingSession::query()
                 ->select(['id', 'training_scenario_id', 'status', 'feedback_provider', 'created_at'])
                 ->with('scenario:id,title')

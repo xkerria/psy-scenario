@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import { LogOut, Settings } from '@lucide/vue';
 import {
     DropdownMenuGroup,
@@ -12,15 +12,9 @@ import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import type { User } from '@/types';
 
-type Props = {
+defineProps<{
     user: User;
-};
-
-const handleLogout = () => {
-    router.flushAll();
-};
-
-defineProps<Props>();
+}>();
 </script>
 
 <template>
@@ -43,7 +37,7 @@ defineProps<Props>();
         <Link
             class="block w-full cursor-pointer"
             :href="logout()"
-            @click="handleLogout"
+            method="post"
             as="button"
             data-test="logout-button"
         >

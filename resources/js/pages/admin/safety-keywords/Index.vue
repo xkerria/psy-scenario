@@ -7,7 +7,6 @@ import {
     Filter,
     Pencil,
     Plus,
-    RefreshCw,
     SearchX,
     ShieldCheck,
     Sparkles,
@@ -115,6 +114,9 @@ const categoryLabel = (category: string): string => {
 const sourceLabel = (source: string): string =>
     source === 'ai_seed' ? 'AI 生成' : '手动添加';
 
+const paginationLabel = (label: string): string =>
+    label.replace('&laquo;', '«').replace('&raquo;', '»');
+
 const hasActiveFilters = computed(
     () => props.filters.level || props.filters.category || props.filters.source,
 );
@@ -183,7 +185,7 @@ const doRegenerate = () => {
 
             <div class="flex items-center gap-2">
                 <form
-                    :action="regenerate()"
+                    :action="regenerate().url"
                     method="post"
                     @submit.prevent="doRegenerate"
                 >
@@ -272,7 +274,11 @@ const doRegenerate = () => {
             <Select
                 :model-value="filters.level ?? 'all'"
                 @update:model-value="
-                    (v: string) => navigateWithFilter('level', v)
+                    (value) => {
+                        if (typeof value === 'string') {
+                            navigateWithFilter('level', value);
+                        }
+                    }
                 "
             >
                 <SelectTrigger class="w-32">
@@ -288,7 +294,11 @@ const doRegenerate = () => {
             <Select
                 :model-value="filters.category ?? 'all'"
                 @update:model-value="
-                    (v: string) => navigateWithFilter('category', v)
+                    (value) => {
+                        if (typeof value === 'string') {
+                            navigateWithFilter('category', value);
+                        }
+                    }
                 "
             >
                 <SelectTrigger class="w-36">
@@ -309,7 +319,11 @@ const doRegenerate = () => {
             <Select
                 :model-value="filters.source ?? 'all'"
                 @update:model-value="
-                    (v: string) => navigateWithFilter('source', v)
+                    (value) => {
+                        if (typeof value === 'string') {
+                            navigateWithFilter('source', value);
+                        }
+                    }
                 "
             >
                 <SelectTrigger class="w-36">
@@ -340,19 +354,17 @@ const doRegenerate = () => {
         <!-- Table -->
         <div
             v-if="keywords.data.length"
-            class="rounded-lg border overflow-hidden"
+            class="overflow-hidden rounded-lg border"
         >
             <table class="w-full text-sm">
                 <thead class="bg-muted/50">
                     <tr>
-                        <th class="text-left px-4 py-2 font-medium">关键词</th>
-                        <th class="text-left px-4 py-2 font-medium">级别</th>
-                        <th class="text-left px-4 py-2 font-medium">分类</th>
-                        <th class="text-left px-4 py-2 font-medium">来源</th>
-                        <th class="text-left px-4 py-2 font-medium">状态</th>
-                        <th
-                            class="text-right px-4 py-2 font-medium w-20"
-                        >
+                        <th class="px-4 py-2 text-left font-medium">关键词</th>
+                        <th class="px-4 py-2 text-left font-medium">级别</th>
+                        <th class="px-4 py-2 text-left font-medium">分类</th>
+                        <th class="px-4 py-2 text-left font-medium">来源</th>
+                        <th class="px-4 py-2 text-left font-medium">状态</th>
+                        <th class="w-20 px-4 py-2 text-right font-medium">
                             操作
                         </th>
                     </tr>
@@ -372,14 +384,10 @@ const doRegenerate = () => {
                                 {{ levelLabel(keyword.level) }}
                             </Badge>
                         </td>
-                        <td
-                            class="px-4 py-2.5 whitespace-nowrap text-xs"
-                        >
+                        <td class="px-4 py-2.5 text-xs whitespace-nowrap">
                             {{ categoryLabel(keyword.category) }}
                         </td>
-                        <td
-                            class="px-4 py-2.5 whitespace-nowrap text-xs"
-                        >
+                        <td class="px-4 py-2.5 text-xs whitespace-nowrap">
                             <Badge variant="secondary">
                                 {{ sourceLabel(keyword.source) }}
                             </Badge>
@@ -387,30 +395,16 @@ const doRegenerate = () => {
                         <td class="px-4 py-2.5 whitespace-nowrap">
                             <Badge
                                 :variant="
-                                    keyword.is_active
-                                        ? 'default'
-                                        : 'secondary'
+                                    keyword.is_active ? 'default' : 'secondary'
                                 "
                             >
                                 {{ keyword.is_active ? '启用' : '停用' }}
                             </Badge>
                         </td>
                         <td class="px-4 py-2.5 text-right">
-                            <div
-                                class="flex items-center justify-end gap-1"
-                            >
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    as-child
-                                >
-                                    <Link
-                                        :href="
-                                            safetyKeywordsEdit(
-                                                keyword,
-                                            )
-                                        "
-                                    >
+                            <div class="flex items-center justify-end gap-1">
+                                <Button variant="ghost" size="icon" as-child>
+                                    <Link :href="safetyKeywordsEdit(keyword)">
                                         <Pencil :size="16" />
                                     </Link>
                                 </Button>
@@ -433,12 +427,10 @@ const doRegenerate = () => {
             class="rounded-lg border p-8 text-center text-muted-foreground"
         >
             <SearchX class="mx-auto mb-2" :size="32" />
-            <p v-if="hasActiveFilters">
-                当前筛选条件下没有找到关键词。
-            </p>
+            <p v-if="hasActiveFilters">当前筛选条件下没有找到关键词。</p>
             <p v-else>
                 还没有安全关键词。请使用
-                <span class="font-mono text-xs bg-muted px-1 rounded"
+                <span class="rounded bg-muted px-1 font-mono text-xs"
                     >AI 重新生成</span
                 >
                 批量生成，或手动添加。
@@ -470,12 +462,10 @@ const doRegenerate = () => {
                     }"
                     as-child
                 >
-                    <Link
-                        v-if="link.url"
-                        :href="link.url"
-                        v-html="link.label"
-                    />
-                    <span v-else v-html="link.label" />
+                    <Link v-if="link.url" :href="link.url">
+                        {{ paginationLabel(link.label) }}
+                    </Link>
+                    <span v-else>{{ paginationLabel(link.label) }}</span>
                 </Button>
             </div>
         </div>
@@ -509,11 +499,7 @@ const doRegenerate = () => {
                         :disabled="deleteForm.processing"
                         @click="doDelete"
                     >
-                        {{
-                            deleteForm.processing
-                                ? '删除中…'
-                                : '确认删除'
-                        }}
+                        {{ deleteForm.processing ? '删除中…' : '确认删除' }}
                     </Button>
                 </DialogFooter>
             </DialogContent>

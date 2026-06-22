@@ -1,13 +1,81 @@
 <?php
 
-test('public registration is disabled', function () {
-    $this->get('/register')->assertNotFound();
-    $this->post('/register', [
-        'name' => 'Test User',
-        'email' => 'test@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
-    ])->assertNotFound();
+use App\Actions\Training\EnsureDefaultTrainingCatalog;
+use App\Models\User;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 
-    $this->assertGuest();
+function validRegistrationPayload(array $overrides = []): array
+{
+    return [
+        'name' => '公开注册学员',
+        'email' => 'public@example.com',
+        'password' => 'StrongPassword123!',
+        'password_confirmation' => 'StrongPassword123!',
+        'terms_accepted' => true,
+        'privacy_accepted' => true,
+        'turnstile_token' => '',
+        ...$overrides,
+    ];
+}
+
+test('registration screen can be rendered', function () {
+    $this->withoutVite();
+
+    $this->get(route('register'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/Register')
+            ->where('termsVersion', config('registration.terms_version'))
+            ->where('privacyVersion', config('registration.privacy_version')),
+        );
+});
+
+test('user can register and is redirected to email verification', function () {
+    $response = $this->post(route('register.store'), validRegistrationPayload());
+
+    $user = User::query()->where('email', 'public@example.com')->sole();
+
+    $this->assertAuthenticatedAs($user);
+    $response->assertRedirect(route('verification.notice'));
+
+    expect($user->isAdministrator())->toBeFalse()
+        ->and($user->hasVerifiedEmail())->toBeFalse()
+        ->and($user->registration_source)->toBe('public')
+        ->and($user->terms_version)->toBe(config('registration.terms_version'))
+        ->and($user->privacy_version)->toBe(config('registration.privacy_version'))
+        ->and($user->consented_at)->not->toBeNull();
+});
+
+test('duplicate email registration is rejected', function () {
+    User::factory()->create(['email' => 'public@example.com']);
+
+    $this->from(route('register'))
+        ->post(route('register.store'), validRegistrationPayload())
+        ->assertRedirect(route('register'))
+        ->assertSessionHasErrors('email');
+});
+
+test('unverified registered user cannot create training', function () {
+    $user = User::factory()->unverified()->create();
+
+    $this->actingAs($user)
+        ->post(route('training.sessions.store'), [])
+        ->assertRedirect(route('verification.notice'));
+});
+
+test('verified registered user can create training', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $topic = app(EnsureDefaultTrainingCatalog::class)();
+    $scenario = $topic->scenarios()->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('training.sessions.store'), [
+            'scenario_id' => $scenario->id,
+            'consent_accepted' => true,
+        ])
+        ->assertRedirect();
+
+    expect($user->trainingSessions()->count())->toBe(1);
 });

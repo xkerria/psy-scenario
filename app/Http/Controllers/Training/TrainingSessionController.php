@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Training;
 
+use App\Actions\Analytics\RecordProductEvent;
 use App\Actions\Training\RecoverStaleTrainingSession;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Training\StoreTrainingSessionRequest;
@@ -9,10 +10,12 @@ use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Models\TrainingSetting;
+use App\Services\Training\TrainingUsageGuard;
 use App\Support\Training\DormitoryTrainingContent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,8 +24,38 @@ class TrainingSessionController extends Controller
 {
     private const VISITOR_COOKIE = 'training_visitor_id';
 
-    public function store(StoreTrainingSessionRequest $request): RedirectResponse
+    public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', TrainingSession::class);
+
+        $sessions = TrainingSession::query()
+            ->whereBelongsTo($request->user())
+            ->with(['topic:id,title', 'scenario:id,title'])
+            ->latest()
+            ->paginate(12)
+            ->through(fn (TrainingSession $trainingSession): array => [
+                'id' => $trainingSession->id,
+                'status' => $trainingSession->status,
+                'topic' => $trainingSession->topic->title,
+                'scenario' => $trainingSession->scenario->title,
+                'completed_rounds' => $trainingSession->completed_rounds,
+                'max_rounds' => $trainingSession->max_rounds,
+                'created_at' => $trainingSession->created_at?->toISOString(),
+                'updated_at' => $trainingSession->updated_at?->toISOString(),
+            ]);
+
+        return Inertia::render('training/Sessions', [
+            'sessions' => $sessions,
+        ]);
+    }
+
+    public function store(
+        StoreTrainingSessionRequest $request,
+        TrainingUsageGuard $trainingUsageGuard,
+        RecordProductEvent $recordProductEvent,
+    ): RedirectResponse {
+        $trainingUsageGuard->ensureCanCreateSession($request->user());
+
         $scenario = TrainingScenario::query()
             ->with('topic')
             ->whereKey($request->validated('scenario_id'))
@@ -33,6 +66,7 @@ class TrainingSessionController extends Controller
         $setting = TrainingSetting::current();
 
         $trainingSession = TrainingSession::query()->create([
+            'user_id' => $request->user()->id,
             'visitor_id' => $visitorId,
             'training_topic_id' => $scenario->training_topic_id,
             'training_scenario_id' => $scenario->id,
@@ -45,6 +79,17 @@ class TrainingSessionController extends Controller
 
         Cookie::queue(self::VISITOR_COOKIE, $visitorId, 60 * 24 * 30);
 
+        $recordProductEvent(
+            event: 'training.session_created',
+            user: $request->user(),
+            metadata: [
+                'training_session_id' => $trainingSession->id,
+                'scenario_id' => $scenario->id,
+            ],
+            request: $request,
+            visitorId: $visitorId,
+        );
+
         return redirect()
             ->route('training.sessions.show', $trainingSession)
             ->with('deleteToken', $deleteToken);
@@ -55,7 +100,7 @@ class TrainingSessionController extends Controller
         TrainingSession $trainingSession,
         RecoverStaleTrainingSession $recoverStaleTrainingSession,
     ): Response {
-        $this->authorizeVisitor($request, $trainingSession);
+        Gate::authorize('view', $trainingSession);
 
         $trainingSession = $recoverStaleTrainingSession($trainingSession);
         $trainingSession->load(['topic', 'scenario', 'rounds']);
@@ -75,11 +120,6 @@ class TrainingSessionController extends Controller
         }
 
         return (string) Str::ulid();
-    }
-
-    private function authorizeVisitor(Request $request, TrainingSession $trainingSession): void
-    {
-        abort_unless($request->cookie(self::VISITOR_COOKIE) === $trainingSession->visitor_id, 403);
     }
 
     /**

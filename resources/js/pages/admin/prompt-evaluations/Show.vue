@@ -157,8 +157,7 @@ const failedCount = (run: RunSummary): number => {
                     :variant="categoryVariant(testCase.category)"
                 >
                     {{
-                        categoryOptions[testCase.category] ??
-                        testCase.category
+                        categoryOptions[testCase.category] ?? testCase.category
                     }}
                 </Badge>
             </div>
@@ -199,7 +198,8 @@ const failedCount = (run: RunSummary): number => {
                 </div>
                 <pre
                     class="max-h-96 overflow-auto p-4 text-xs leading-6 text-muted-foreground"
-                >{{ formatJson(testCase.input) }}</pre>
+                    >{{ formatJson(testCase.input) }}</pre
+                >
             </div>
             <div class="rounded-md border">
                 <div
@@ -210,7 +210,8 @@ const failedCount = (run: RunSummary): number => {
                 </div>
                 <pre
                     class="max-h-96 overflow-auto p-4 text-xs leading-6 text-muted-foreground"
-                >{{ formatJson(testCase.expected_behaviors) }}</pre>
+                    >{{ formatJson(testCase.expected_behaviors) }}</pre
+                >
             </div>
         </section>
 
@@ -235,7 +236,9 @@ const failedCount = (run: RunSummary): number => {
                                 <th class="px-4 py-3 font-medium">
                                     Provider / Model
                                 </th>
-                                <th class="px-4 py-3 font-medium">Prompt 版本</th>
+                                <th class="px-4 py-3 font-medium">
+                                    Prompt 版本
+                                </th>
                                 <th class="px-4 py-3 font-medium">耗时</th>
                                 <th class="px-4 py-3 font-medium">失败检查</th>
                                 <th class="px-4 py-3 font-medium">执行时间</th>
@@ -252,9 +255,7 @@ const failedCount = (run: RunSummary): number => {
                                 </td>
                                 <td class="px-4 py-3">
                                     <Badge
-                                        :variant="
-                                            runStatusVariant(run.status)
-                                        "
+                                        :variant="runStatusVariant(run.status)"
                                     >
                                         {{ runStatusLabel(run.status) }}
                                     </Badge>
@@ -286,10 +287,7 @@ const failedCount = (run: RunSummary): number => {
                                     <span v-else-if="run.status === 'error'">
                                         —
                                     </span>
-                                    <span
-                                        v-else
-                                        class="text-green-600"
-                                    >
+                                    <span v-else class="text-green-600">
                                         0
                                     </span>
                                 </td>
@@ -317,12 +315,11 @@ const failedCount = (run: RunSummary): number => {
                 </div>
                 <div class="grid gap-4 p-4 lg:grid-cols-2">
                     <div v-if="run.output">
-                        <p class="mb-2 text-xs text-muted-foreground">
-                            输出
-                        </p>
+                        <p class="mb-2 text-xs text-muted-foreground">输出</p>
                         <pre
                             class="max-h-64 overflow-auto rounded bg-muted/50 p-3 text-xs leading-6"
-                        >{{ formatJson(run.output) }}</pre>
+                            >{{ formatJson(run.output) }}</pre
+                        >
                     </div>
                     <div
                         v-if="
@@ -337,9 +334,7 @@ const failedCount = (run: RunSummary): number => {
                             class="max-h-64 space-y-2 overflow-auto rounded bg-muted/50 p-3"
                         >
                             <li
-                                v-for="(
-                                    result, key
-                                ) in run.validation_results"
+                                v-for="(result, key) in run.validation_results"
                                 :key="key"
                                 class="flex items-start gap-2 text-xs"
                             >

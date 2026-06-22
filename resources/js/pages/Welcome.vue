@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { LogOut } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { dashboard, login } from '@/routes';
-import { edit as profileEdit } from '@/routes/profile';
+import { dashboard, login, logout, register } from '@/routes';
 import { index as trainingIndex } from '@/routes/training';
+import { index as learnerSessionsIndex } from '@/routes/training/sessions';
 </script>
 
 <template>
@@ -17,27 +18,37 @@ import { index as trainingIndex } from '@/routes/training';
             <header class="flex items-center justify-between gap-4">
                 <div class="font-semibold">PsyScenario</div>
                 <nav class="flex items-center gap-3 text-sm">
-                    <Link
-                        v-if="$page.props.auth.user"
-                        :href="
-                            $page.props.auth.user.is_admin
-                                ? dashboard()
-                                : profileEdit()
-                        "
-                        class="text-muted-foreground hover:text-foreground"
-                    >
-                        {{
-                            $page.props.auth.user.is_admin
-                                ? 'Dashboard'
-                                : '个人设置'
-                        }}
-                    </Link>
+                    <template v-if="$page.props.auth.user">
+                        <Link
+                            :href="
+                                $page.props.auth.user.is_admin
+                                    ? dashboard()
+                                    : learnerSessionsIndex()
+                            "
+                            class="text-muted-foreground hover:text-foreground"
+                        >
+                            {{
+                                $page.props.auth.user.is_admin
+                                    ? 'Dashboard'
+                                    : '我的训练'
+                            }}
+                        </Link>
+                        <Link
+                            :href="logout()"
+                            method="post"
+                            as="button"
+                            class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                        >
+                            <LogOut class="h-3.5 w-3.5" />
+                            登出
+                        </Link>
+                    </template>
                     <Link
                         v-else
                         :href="login()"
                         class="text-muted-foreground hover:text-foreground"
                     >
-                        管理员登录
+                        登录
                     </Link>
                 </nav>
             </header>
@@ -70,7 +81,31 @@ import { index as trainingIndex } from '@/routes/training';
                             >
                         </Button>
                         <Button size="lg" variant="outline" as-child>
-                            <Link :href="login()">进入后台</Link>
+                            <Link
+                                :href="
+                                    $page.props.auth.user
+                                        ? $page.props.auth.user.is_admin
+                                            ? dashboard()
+                                            : learnerSessionsIndex()
+                                        : login()
+                                "
+                            >
+                                {{
+                                    $page.props.auth.user
+                                        ? $page.props.auth.user.is_admin
+                                            ? '进入后台'
+                                            : '查看我的训练'
+                                        : '登录'
+                                }}
+                            </Link>
+                        </Button>
+                        <Button
+                            v-if="!$page.props.auth.user"
+                            size="lg"
+                            variant="ghost"
+                            as-child
+                        >
+                            <Link :href="register()">创建账号</Link>
                         </Button>
                     </div>
                 </div>
@@ -101,10 +136,11 @@ import { index as trainingIndex } from '@/routes/training';
                             </p>
                         </div>
                         <div class="rounded-lg border p-4">
-                            <p class="font-medium text-foreground">匿名训练</p>
+                            <p class="font-medium text-foreground">
+                                注册与邮箱验证
+                            </p>
                             <p class="mt-1">
-                                使用加密 Cookie
-                                识别本机训练会话，不采集姓名、学号或手机号。
+                                匿名访客可浏览场景；注册并完成邮箱验证后，可训练、继续和管理自己的记录。
                             </p>
                         </div>
                     </CardContent>

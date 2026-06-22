@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
-最后更新：2026-06-21
-当前分支：`feature/admin-access-audit`
+最后更新：2026-06-22
+当前分支：`feature/invited-learners`
 
 ## 文档职责
 
@@ -16,7 +16,7 @@
 
 PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心理沟通技能训练。
 
-当前产品形态是对话式训练 MVP：匿名学员选择场景和心理关切，AI 生成情境化目标，学员完成有界多轮角色扮演，系统提供每轮教练反馈和最终报告。
+当前产品形态是开放注册的对话训练 MVP：匿名访客可浏览场景，公开注册或管理员邀请且已验证邮箱的学员选择场景和心理关切，AI 生成情境化目标，学员完成有界多轮角色扮演，系统提供每轮教练反馈和最终报告。
 
 ## 技术栈快照
 
@@ -45,6 +45,20 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 4. 进行多轮角色扮演。
 5. 每轮展示室友回复和独立教练反馈。
 6. 用户主动停止或达到轮次上限后异步生成最终报告。
+
+学员准入与数据归属：
+
+- 公开注册已开放，`/register` 注册成功后进入邮箱验证流程；公开注册用户固定为非管理员。
+- 注册要求同意当前版本的用户协议与隐私政策，并通过专用 IP/邮箱限流、Turnstile 和高风险邮箱域名控制。
+- 注册记录来源、首触 UTM、来源站点和关键转化事件，不记录训练消息或 Prompt 正文。
+- 每个普通账户受每日训练会话额度限制；所有 LLM 调用受全站月度 Token 预算熔断保护，后台 Dashboard 展示预算使用情况。
+- 管理员仍可在 `/admin/learners` 创建学员。
+- 管理员可立即发送密码设置与邮箱验证邮件、稍后重发邀请，或在已线下确认邮箱归属时直接标记已验证。
+- 匿名访客只能访问首页和训练场景浏览页。
+- 创建、查看、继续、停止、重试和删除训练会话均要求登录并完成邮箱验证。
+- 新训练会话通过 `training_sessions.user_id` 绑定学员；该字段保持 nullable 以兼容历史匿名记录。
+- `TrainingSessionPolicy` 是会话所有权授权的统一入口。历史匿名记录只允许管理员查看，不会自动转移给学员。
+- 学员可在 `/training/sessions` 查看历史、继续未完成训练、查看报告或删除记录。
 
 当前会话状态：
 
@@ -150,6 +164,7 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 当前后台包含：
 
 - Dashboard
+- 学员邀请与管理
 - 训练会话列表和详情
 - LLM Providers
 - 训练设置
@@ -157,7 +172,9 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - Prompt 评估
 - Horizon 队列监控
 
-公开注册已关闭。后台统一使用 `User::isAdministrator()` 与 `access-admin` Gate；所有后台路由同时经过 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。Horizon 的 `viewHorizon` Gate 委托相同能力。
+公开注册已开放，但不会授予管理员权限。后台统一使用 `User::isAdministrator()` 与 `access-admin` Gate；所有后台路由同时经过 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。Horizon 的 `viewHorizon` Gate 委托相同能力。
+
+学员管理支持创建账号、发送或重发密码设置与邮箱验证邀请、管理员标记邮箱已验证。相关操作写入 `admin_audit_logs`。
 
 管理员通过以下命令授予或撤销：
 
@@ -247,6 +264,41 @@ sail artisan user:grant-admin user@example.com --revoke
 - `tests/Feature/AdminAuthorizationTest.php`
 - `tests/Feature/AdminAuditLogTest.php`
 
+### 邀请制学员
+
+- `app/Actions/Admin/CreateLearner.php`
+- `app/Actions/Admin/SendLearnerInvitation.php`
+- `app/Http/Controllers/Admin/LearnerController.php`
+- `app/Http/Controllers/Admin/InviteLearnerController.php`
+- `app/Http/Controllers/Admin/VerifyLearnerEmailController.php`
+- `app/Policies/TrainingSessionPolicy.php`
+- `app/Http/Responses/LoginResponse.php`
+- `app/Http/Responses/VerifyEmailResponse.php`
+- `resources/js/pages/admin/learners/Index.vue`
+- `resources/js/pages/training/Sessions.vue`
+- `tests/Feature/LearnerInvitationTest.php`
+- `tests/Feature/LearnerTrainingSessionTest.php`
+
+### 公开注册、配额与产品分析
+
+- `app/Actions/Fortify/CreateNewUser.php`
+- `app/Http/Middleware/ThrottlePublicRegistration.php`
+- `app/Http/Middleware/CaptureAcquisition.php`
+- `app/Services/Auth/TurnstileVerifier.php`
+- `app/Services/Auth/RegistrationEmailPolicy.php`
+- `app/Services/Training/TrainingUsageGuard.php`
+- `app/Services/Llm/LlmBudgetGuard.php`
+- `app/Models/LlmUsageLedger.php`
+- `app/Models/ProductEvent.php`
+- `resources/js/pages/auth/Register.vue`
+- `resources/js/pages/legal/Terms.vue`
+- `resources/js/pages/legal/Privacy.vue`
+- `tests/Feature/Auth/RegistrationTest.php`
+- `tests/Feature/RegistrationProtectionTest.php`
+- `tests/Feature/TrainingQuotaTest.php`
+- `tests/Feature/LlmBudgetTest.php`
+- `tests/Feature/ProductAnalyticsTest.php`
+
 ## 本阶段数据库变更
 
 - `2026_06_19_110336_create_training_rounds_table.php`
@@ -263,19 +315,26 @@ sail artisan user:grant-admin user@example.com --revoke
 - `2026_06_21_093615_add_is_admin_to_users_table.php`
 - `2026_06_21_093615_create_admin_audit_logs_table.php`
 - `2026_06_21_100737_change_admin_audit_log_subject_id_to_ulid.php`
+- `2026_06_22_021639_add_user_id_to_training_sessions_table.php`
+- `2026_06_22_021640_add_invitation_fields_to_users_table.php`
+- `2026_06_22_024257_add_registration_metadata_to_users_table.php`
+- `2026_06_22_024257_create_llm_usage_ledgers_table.php`
+- `2026_06_22_024257_create_product_events_table.php`
+- `2026_06_22_025222_backfill_registration_source_for_existing_users.php`
 
 迁移已在 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- Pest：174 通过，4 跳过，897 断言
+- Pest：206 通过，4 跳过，1070 断言
 - Larastan：0 错误
 - Laravel Pint：通过
-- 本次修改的 Vue/TypeScript 文件：ESLint、Prettier 通过
+- 全量 Vue/TypeScript 类型检查、ESLint 通过
 - `git diff --check`：通过
-- 全量 `vue-tsc` 仍被安全关键词后台已有的 6 个类型错误阻断，集中在 `resources/js/pages/admin/safety-keywords/Edit.vue` 和 `Index.vue`
-- Wayfinder 已在 Sail 内重新生成；公开注册路由已不存在
+- Wayfinder 已在 Sail 内重新生成，包含公开注册与法律页面路由
 - Sail 前端生产构建通过；保留已知 Rolldown `INVALID_ANNOTATION` 警告
+
+邀请制学员、公开注册、用量台账和产品事件迁移已在本地 Sail MySQL 执行。
 
 本地 MySQL 已执行管理员与审计迁移，审计目标 ID 已修正为 ULID 兼容类型。迁移不会自动提升历史账号；当前本地数据库有 1 个管理员账号。
 
@@ -288,8 +347,7 @@ sail artisan user:grant-admin user@example.com --revoke
 - `safety_keywords` 词典当前通过命令和后台手动管理，后续可接入自动学习闭环（LLM 分类时自动建议新词）。
 - 配置生产环境 Horizon 进程监控和告警。
 - 审查并处理当前 Guzzle 安全公告。
-- 修复安全关键词后台已有的 Vue 类型错误，恢复全量 `npm run types:check`。
-- 添加 LLM 调用指标页面。
+- 将当前基础 Token 预算卡片扩展为按提供商、模型和 Prompt 版本的 LLM 用量分析页面。
 - 添加过期训练会话、轮次、评估和 LLM 调用记录的保留清理。
 
 ## 新对话交接步骤

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Actions\Analytics\RecordProductEvent;
 use App\Models\TrainingSession;
 use App\Services\Training\LlmTrainingConversationGenerator;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -38,10 +39,12 @@ class GenerateTrainingReport implements ShouldBeUnique, ShouldQueue
         return ['training', 'training-session:'.$this->trainingSessionId, 'operation:report'];
     }
 
-    public function handle(LlmTrainingConversationGenerator $generator): void
-    {
+    public function handle(
+        LlmTrainingConversationGenerator $generator,
+        ?RecordProductEvent $recordProductEvent = null,
+    ): void {
         $trainingSession = TrainingSession::query()
-            ->with(['scenario', 'rounds'])
+            ->with(['scenario', 'rounds', 'user'])
             ->findOrFail($this->trainingSessionId);
 
         if ($trainingSession->status !== TrainingSession::STATUS_REPORT_PROCESSING) {
@@ -60,6 +63,19 @@ class GenerateTrainingReport implements ShouldBeUnique, ShouldQueue
             'report_generated_at' => now(),
             'completed_at' => now(),
         ])->save();
+
+        if ($recordProductEvent !== null) {
+            $recordProductEvent(
+                event: 'training.session_completed',
+                user: $trainingSession->user,
+                metadata: [
+                    'training_session_id' => $trainingSession->id,
+                    'completed_rounds' => $trainingSession->completed_rounds,
+                    'end_reason' => $trainingSession->end_reason,
+                ],
+                visitorId: $trainingSession->visitor_id,
+            );
+        }
     }
 
     public function uniqueId(): string

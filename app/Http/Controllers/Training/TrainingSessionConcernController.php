@@ -15,8 +15,6 @@ class TrainingSessionConcernController extends Controller
         SelectTrainingConcernRequest $request,
         TrainingSession $trainingSession,
     ): RedirectResponse {
-        $this->authorizeVisitor($request, $trainingSession);
-
         DB::transaction(function () use ($request, $trainingSession): void {
             $lockedSession = TrainingSession::query()->lockForUpdate()->findOrFail($trainingSession->id);
 
@@ -32,10 +30,5 @@ class TrainingSessionConcernController extends Controller
         });
 
         return to_route('training.sessions.show', $trainingSession);
-    }
-
-    private function authorizeVisitor(SelectTrainingConcernRequest $request, TrainingSession $trainingSession): void
-    {
-        abort_unless($request->cookie('training_visitor_id') === $trainingSession->visitor_id, 403);
     }
 }

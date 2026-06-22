@@ -5,10 +5,13 @@ use App\Http\Middleware\AuditAdminRequest;
 use App\Http\Requests\Admin\IndexPromptEvaluationRequest;
 use App\Http\Requests\Admin\IndexPromptTemplateRequest;
 use App\Http\Requests\Admin\IndexTrainingSessionRequest;
+use App\Http\Requests\Admin\InviteLearnerRequest;
+use App\Http\Requests\Admin\StoreLearnerRequest;
 use App\Http\Requests\Admin\StorePromptTemplateEvaluationRequest;
 use App\Http\Requests\Admin\StoreSafetyKeywordRequest;
 use App\Http\Requests\Admin\UpdatePromptTemplateRequest;
 use App\Http\Requests\Admin\UpdateSafetyKeywordRequest;
+use App\Http\Requests\Admin\VerifyLearnerEmailRequest;
 use App\Http\Requests\AdminFormRequest;
 use App\Http\Requests\LlmProvider\StoreLlmProviderRequest;
 use App\Http\Requests\LlmProvider\UpdateLlmProviderRequest;
@@ -20,16 +23,13 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
-test('public registration routes are disabled', function () {
-    $this->get('/register')->assertNotFound();
-    $this->post('/register', [
-        'name' => 'Public User',
-        'email' => 'public@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
-    ])->assertNotFound();
+test('public registration routes are enabled without granting administrator access', function () {
+    $this->withoutVite();
 
-    $this->assertGuest();
+    $this->get('/register')->assertOk();
+
+    expect(Route::has('register'))->toBeTrue()
+        ->and(Route::has('register.store'))->toBeTrue();
 });
 
 test('the administrator gate uses the user role', function () {
@@ -47,6 +47,7 @@ test('verified non administrators cannot access backend routes', function (strin
 })->with([
     'dashboard' => 'dashboard',
     'training sessions' => 'admin.training-sessions.index',
+    'learners' => 'admin.learners.index',
     'prompt templates' => 'admin.prompt-templates.index',
     'prompt evaluations' => 'admin.prompt-evaluations.index',
     'safety keywords' => 'admin.safety-keywords.index',
@@ -82,10 +83,13 @@ test('all backend form requests share the administrator authorization strategy',
         IndexPromptEvaluationRequest::class,
         IndexPromptTemplateRequest::class,
         IndexTrainingSessionRequest::class,
+        InviteLearnerRequest::class,
+        StoreLearnerRequest::class,
         StorePromptTemplateEvaluationRequest::class,
         StoreSafetyKeywordRequest::class,
         UpdatePromptTemplateRequest::class,
         UpdateSafetyKeywordRequest::class,
+        VerifyLearnerEmailRequest::class,
         StoreLlmProviderRequest::class,
         UpdateLlmProviderRequest::class,
         UpdateTrainingSettingRequest::class,

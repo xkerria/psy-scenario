@@ -40,6 +40,12 @@ const props = defineProps<{
         model: string | null;
         configured: boolean;
     } | null;
+    llmBudget: {
+        used_tokens: number;
+        limit_tokens: number;
+        usage_percent: number;
+        exhausted: boolean;
+    };
     recentSessions: RecentSession[];
 }>();
 
@@ -182,6 +188,35 @@ const formatDate = (value: string | null): string => {
                     class="mt-3 rounded-md border border-dashed p-4 text-sm text-muted-foreground"
                 >
                     尚未设置默认 AI 供应商，训练会使用本地规则反馈。
+                </div>
+                <div class="mt-3 rounded-md border p-4">
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="font-medium">本月 Token 预算</p>
+                        <Badge
+                            :variant="
+                                llmBudget.exhausted
+                                    ? 'destructive'
+                                    : 'secondary'
+                            "
+                        >
+                            {{ llmBudget.usage_percent }}%
+                        </Badge>
+                    </div>
+                    <p class="mt-2 text-sm text-muted-foreground">
+                        {{ llmBudget.used_tokens.toLocaleString() }} /
+                        {{ llmBudget.limit_tokens.toLocaleString() }} tokens
+                    </p>
+                    <div class="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+                        <div
+                            class="h-full rounded-full bg-primary transition-[width]"
+                            :class="{
+                                'bg-destructive': llmBudget.exhausted,
+                            }"
+                            :style="{
+                                width: `${Math.min(100, llmBudget.usage_percent)}%`,
+                            }"
+                        />
+                    </div>
                 </div>
             </div>
 

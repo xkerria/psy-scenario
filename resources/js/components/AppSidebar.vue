@@ -11,6 +11,7 @@ import {
     MessagesSquare,
     Settings2,
     ShieldCheck,
+    Users,
 } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -26,11 +27,13 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard, queueMonitor } from '@/routes';
+import { index as learnersIndex } from '@/routes/admin/learners';
 import { index as promptEvaluationsIndex } from '@/routes/admin/prompt-evaluations';
 import { index as promptTemplatesIndex } from '@/routes/admin/prompt-templates';
 import { index as safetyKeywordsIndex } from '@/routes/admin/safety-keywords';
 import { index as trainingSessionsIndex } from '@/routes/admin/training-sessions';
 import { index as llmProvidersIndex } from '@/routes/llm-providers';
+import { index as learnerSessionsIndex } from '@/routes/training/sessions';
 import { edit as trainingSettingsEdit } from '@/routes/training-settings';
 import type { NavItem } from '@/types';
 
@@ -46,6 +49,11 @@ const mainNavItems: NavItem[] = [
         title: '训练会话',
         href: trainingSessionsIndex(),
         icon: MessagesSquare,
+    },
+    {
+        title: '学员管理',
+        href: learnersIndex(),
+        icon: Users,
     },
     {
         title: 'LLM Providers',
@@ -79,7 +87,17 @@ const mainNavItems: NavItem[] = [
     },
 ];
 
-const logoHref = page.props.auth.user.is_admin ? dashboard() : '/';
+const learnerNavItems: NavItem[] = [
+    {
+        title: '我的训练',
+        href: learnerSessionsIndex(),
+        icon: MessagesSquare,
+    },
+];
+
+const logoHref = page.props.auth.user.is_admin
+    ? dashboard()
+    : learnerSessionsIndex();
 
 const footerNavItems: NavItem[] = [
     {
@@ -114,6 +132,7 @@ const footerNavItems: NavItem[] = [
                 v-if="page.props.auth.user.is_admin"
                 :items="mainNavItems"
             />
+            <NavMain v-else :items="learnerNavItems" />
         </SidebarContent>
 
         <SidebarFooter>

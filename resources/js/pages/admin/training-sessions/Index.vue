@@ -25,6 +25,11 @@ import { index, show } from '@/routes/admin/training-sessions';
 type SessionSummary = {
     id: string;
     visitor_id: string;
+    learner: {
+        id: string;
+        name: string;
+        email: string;
+    } | null;
     status: string;
     safety_level: string;
     topic: string;
@@ -205,7 +210,7 @@ const statusVariant = (status: string) => {
             @submit.prevent="submitFilters"
         >
             <div class="grid gap-2">
-                <Label for="session-search">会话或访客 ID</Label>
+                <Label for="session-search">会话、学员或访客 ID</Label>
                 <div class="relative">
                     <Search
                         class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -214,7 +219,7 @@ const statusVariant = (status: string) => {
                         id="session-search"
                         v-model="form.search"
                         class="pl-9"
-                        placeholder="输入 ID 前缀"
+                        placeholder="输入 ID、姓名或邮箱"
                     />
                 </div>
             </div>
@@ -299,7 +304,14 @@ const statusVariant = (status: string) => {
                                 <p
                                     class="mt-1 font-mono text-xs text-muted-foreground"
                                 >
-                                    访客 {{ session.visitor_id.slice(0, 10) }}…
+                                    <template v-if="session.learner">
+                                        {{ session.learner.name }} ·
+                                        {{ session.learner.email }}
+                                    </template>
+                                    <template v-else>
+                                        历史匿名访客
+                                        {{ session.visitor_id.slice(0, 10) }}…
+                                    </template>
                                 </p>
                             </td>
                             <td class="px-4 py-3">

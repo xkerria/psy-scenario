@@ -10,6 +10,7 @@ use App\Models\TrainingSession;
 use App\Support\Training\DormitoryTrainingContent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,11 +18,14 @@ class TrainingSessionController extends Controller
 {
     public function index(IndexTrainingSessionRequest $request): Response
     {
+        Gate::authorize('viewAny', TrainingSession::class);
+
         $validated = $request->validated();
 
         $sessions = TrainingSession::query()
             ->select([
                 'id',
+                'user_id',
                 'visitor_id',
                 'training_topic_id',
                 'training_scenario_id',
@@ -42,6 +46,7 @@ class TrainingSessionController extends Controller
             ->with([
                 'topic:id,title',
                 'scenario:id,title',
+                'user:id,name,email',
                 'latestLlmCall',
             ])
             ->when(
@@ -57,7 +62,10 @@ class TrainingSessionController extends Controller
                 fn (Builder $query, string $search): Builder => $query->where(
                     fn (Builder $nested): Builder => $nested
                         ->where('id', 'like', $search.'%')
-                        ->orWhere('visitor_id', 'like', $search.'%'),
+                        ->orWhere('visitor_id', 'like', $search.'%')
+                        ->orWhereHas('user', fn (Builder $userQuery): Builder => $userQuery
+                            ->where('name', 'like', '%'.$search.'%')
+                            ->orWhere('email', 'like', '%'.$search.'%')),
                 ),
             )
             ->latest()
@@ -91,11 +99,12 @@ class TrainingSessionController extends Controller
 
     public function show(Request $request, TrainingSession $trainingSession): Response
     {
-        abort_unless($request->user() !== null, 403);
+        Gate::authorize('view', $trainingSession);
 
         $trainingSession->load([
             'topic',
             'scenario',
+            'user:id,name,email',
             'latestLlmCall',
             'rounds',
             'llmCalls' => fn ($query) => $query->latest()->limit(20),
@@ -117,6 +126,13 @@ class TrainingSessionController extends Controller
         return [
             'id' => $session->id,
             'visitor_id' => $session->visitor_id,
+            'learner' => $session->user === null
+                ? null
+                : [
+                    'id' => $session->user->id,
+                    'name' => $session->user->name,
+                    'email' => $session->user->email,
+                ],
             'status' => $session->status,
             'safety_level' => $session->safety_level,
             'topic' => $session->topic->title,

@@ -350,7 +350,9 @@ const categoryVariant = (category: string) => {
                                 <th class="px-4 py-3 font-medium">模式</th>
                                 <th class="px-4 py-3 font-medium">范围</th>
                                 <th class="px-4 py-3 font-medium">进度</th>
-                                <th class="px-4 py-3 font-medium">通过/失败/错误</th>
+                                <th class="px-4 py-3 font-medium">
+                                    通过/失败/错误
+                                </th>
                                 <th class="px-4 py-3 font-medium">创建时间</th>
                             </tr>
                         </thead>
@@ -360,23 +362,39 @@ const categoryVariant = (category: string) => {
                                     {{ batch.prompt_version }}
                                 </td>
                                 <td class="px-4 py-3">
-                                    {{ batch.mode === 'live' ? '真实 LLM' : '本地基线' }}
+                                    {{
+                                        batch.mode === 'live'
+                                            ? '真实 LLM'
+                                            : '本地基线'
+                                    }}
                                 </td>
                                 <td class="px-4 py-3">
-                                    {{ batch.scope === 'regression' ? '回归案例' : '全部案例' }}
+                                    {{
+                                        batch.scope === 'regression'
+                                            ? '回归案例'
+                                            : '全部案例'
+                                    }}
                                 </td>
                                 <td class="px-4 py-3 tabular-nums">
-                                    {{ batch.completed_cases }}/{{ batch.total_cases }}
+                                    {{ batch.completed_cases }}/{{
+                                        batch.total_cases
+                                    }}
                                     <Badge class="ml-2" variant="outline">
                                         {{ batch.status }}
                                     </Badge>
                                 </td>
                                 <td class="px-4 py-3 tabular-nums">
-                                    <span class="text-green-600">{{ batch.passed_cases }}</span>
+                                    <span class="text-green-600">{{
+                                        batch.passed_cases
+                                    }}</span>
                                     /
-                                    <span class="text-red-600">{{ batch.failed_cases }}</span>
+                                    <span class="text-red-600">{{
+                                        batch.failed_cases
+                                    }}</span>
                                     /
-                                    <span class="text-amber-600">{{ batch.error_cases }}</span>
+                                    <span class="text-amber-600">{{
+                                        batch.error_cases
+                                    }}</span>
                                 </td>
                                 <td class="px-4 py-3">
                                     {{ formatDate(batch.created_at) }}
@@ -412,9 +430,7 @@ const categoryVariant = (category: string) => {
                         >
                             <td class="max-w-72 px-4 py-3">
                                 <p class="truncate">
-                                    {{
-                                        testCase.description ?? '无描述'
-                                    }}
+                                    {{ testCase.description ?? '无描述' }}
                                 </p>
                             </td>
                             <td class="px-4 py-3">
@@ -469,9 +485,7 @@ const categoryVariant = (category: string) => {
                             </td>
                             <td class="px-4 py-3 tabular-nums">
                                 {{
-                                    formatDate(
-                                        testCase.latest_run_executed_at,
-                                    )
+                                    formatDate(testCase.latest_run_executed_at)
                                 }}
                             </td>
                             <td class="px-4 py-3 text-right">
