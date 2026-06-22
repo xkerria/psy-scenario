@@ -2,6 +2,7 @@
 
 namespace App\Services\Prompt;
 
+use App\Data\Llm\LlmUsageContext;
 use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
 use App\Models\PromptTemplate;
@@ -22,6 +23,7 @@ final class PromptEvaluationRunner
         ?PromptTemplate $promptTemplate = null,
         ?PromptEvaluationBatch $batch = null,
         int $runIndex = 0,
+        ?LlmUsageContext $usageContext = null,
     ): PromptEvaluationRun {
         $existingRun = $this->existingBatchRun($batch, $case, $runIndex);
 
@@ -33,7 +35,7 @@ final class PromptEvaluationRunner
 
         try {
             $evaluator = $this->registry->for($case->prompt_type);
-            $output = $evaluator->evaluate($case, $useLive, $promptTemplate);
+            $output = $evaluator->evaluate($case, $useLive, $promptTemplate, $usageContext);
 
             if ($useLive && in_array($output['provider'], ['fake', 'local'], true)) {
                 throw new UnexpectedValueException('The live evaluation used a local fallback.');

@@ -3,8 +3,11 @@
 namespace App\Jobs;
 
 use App\Actions\Analytics\RecordProductEvent;
+use App\Jobs\Concerns\HasLlmProviderRateLimits;
+use App\LlmOperation;
 use App\Models\TrainingSession;
 use App\Services\Training\LlmTrainingConversationGenerator;
+use App\Services\Training\TrainingLlmUsageManager;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -13,9 +16,10 @@ use Throwable;
 
 class GenerateTrainingReport implements ShouldBeUnique, ShouldQueue
 {
+    use HasLlmProviderRateLimits;
     use Queueable;
 
-    public int $tries = 2;
+    public int $tries = 10;
 
     public int $timeout = 45;
 
@@ -41,6 +45,7 @@ class GenerateTrainingReport implements ShouldBeUnique, ShouldQueue
 
     public function handle(
         LlmTrainingConversationGenerator $generator,
+        TrainingLlmUsageManager $usageManager,
         ?RecordProductEvent $recordProductEvent = null,
     ): void {
         $trainingSession = TrainingSession::query()
@@ -51,7 +56,14 @@ class GenerateTrainingReport implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $result = $generator->report($trainingSession);
+        $result = $generator->report(
+            $trainingSession,
+            usageContext: $usageManager->context(
+                $trainingSession,
+                LlmOperation::TrainingReport,
+                $trainingSession->id,
+            ),
+        );
 
         $trainingSession->forceFill([
             'status' => TrainingSession::STATUS_COMPLETED,

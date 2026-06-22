@@ -3,6 +3,7 @@
 namespace App\Services\Prompt;
 
 use App\Contracts\PromptTypeEvaluator;
+use App\Data\Llm\LlmUsageContext;
 use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use App\PromptType;
@@ -24,12 +25,16 @@ class GoalsEvaluator implements PromptTypeEvaluator
         return PromptType::Goals;
     }
 
-    public function evaluate(PromptTestCase $case, bool $useLive, ?PromptTemplate $template): array
-    {
+    public function evaluate(
+        PromptTestCase $case,
+        bool $useLive,
+        ?PromptTemplate $template,
+        ?LlmUsageContext $usageContext = null,
+    ): array {
         $session = $this->buildFakeTrainingSession($case);
 
         $result = $useLive
-            ? $this->liveGenerator->goals($session, $template)
+            ? $this->liveGenerator->goals($session, $template, $usageContext)
             : $this->fakeGenerator->goals($session, $template?->version);
 
         return [

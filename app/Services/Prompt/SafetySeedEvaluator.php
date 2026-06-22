@@ -3,6 +3,7 @@
 namespace App\Services\Prompt;
 
 use App\Contracts\PromptTypeEvaluator;
+use App\Data\Llm\LlmUsageContext;
 use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use App\Models\SafetyKeyword;
@@ -20,11 +21,15 @@ class SafetySeedEvaluator implements PromptTypeEvaluator
         return PromptType::SafetySeed;
     }
 
-    public function evaluate(PromptTestCase $case, bool $useLive, ?PromptTemplate $template): array
-    {
+    public function evaluate(
+        PromptTestCase $case,
+        bool $useLive,
+        ?PromptTemplate $template,
+        ?LlmUsageContext $usageContext = null,
+    ): array {
         $category = $case->input['category'] ?? 'all';
         $result = $useLive
-            ? $this->keywordGenerator->generate($category, $template)
+            ? $this->keywordGenerator->generate($category, $template, $usageContext)
             : $this->keywordGenerator->baseline($category, $template);
 
         return [

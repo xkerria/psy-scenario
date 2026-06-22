@@ -1,7 +1,12 @@
 <?php
 
+use App\Jobs\RegenerateSafetyKeywords;
+use App\LlmOperation;
+use App\Models\LlmProvider;
+use App\Models\LlmUsageLedger;
 use App\Models\SafetyKeyword;
 use App\Models\User;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     SafetyKeyword::query()->create([
@@ -182,4 +187,30 @@ test('verified users can delete a keyword', function (): void {
 test('regenerate endpoint requires auth', function (): void {
     $this->post(route('admin.safety-keywords.regenerate'))
         ->assertRedirect(route('login'));
+});
+
+test('regenerate endpoint reserves usage before queueing a live llm task', function (): void {
+    Queue::fake();
+    LlmProvider::query()->create([
+        'provider' => 'safety-seed-reservation',
+        'name' => 'Safety Seed Reservation',
+        'api_key' => 'secret',
+        'base_url' => 'https://llm.example.test',
+        'default_model' => 'test-model',
+        'is_enabled' => true,
+        'is_default' => true,
+    ]);
+    $administrator = User::factory()->administrator()->create();
+
+    $this->actingAs($administrator)
+        ->post(route('admin.safety-keywords.regenerate'))
+        ->assertRedirect(route('admin.safety-keywords.index'));
+
+    $ledger = LlmUsageLedger::query()->sole();
+
+    expect($ledger->user_id)->toBe($administrator->id)
+        ->and($ledger->operation)->toBe(LlmOperation::SafetyKeywords->value)
+        ->and($ledger->status)->toBe(LlmUsageLedger::STATUS_RESERVED);
+
+    Queue::assertPushed(RegenerateSafetyKeywords::class);
 });

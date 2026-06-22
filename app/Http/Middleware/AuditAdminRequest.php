@@ -48,6 +48,9 @@ class AuditAdminRequest
         'llm-providers.test-connection' => 'admin.llm_provider.connection_tested',
         'training-settings.edit' => 'admin.training_settings.viewed',
         'training-settings.update' => 'admin.training_settings.updated',
+        'admin.usage-controls.edit' => 'admin.usage_controls.viewed',
+        'admin.usage-controls.update' => 'admin.usage_controls.updated',
+        'admin.usage-controls.mode' => 'admin.llm_mode.updated',
     ];
 
     public function __construct(

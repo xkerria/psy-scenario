@@ -11,6 +11,7 @@ use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Models\TrainingSetting;
 use App\Services\Training\TrainingUsageGuard;
+use App\Services\Training\TrainingUsageSummary;
 use App\Support\Training\DormitoryTrainingContent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,8 +25,10 @@ class TrainingSessionController extends Controller
 {
     private const VISITOR_COOKIE = 'training_visitor_id';
 
-    public function index(Request $request): Response
-    {
+    public function index(
+        Request $request,
+        TrainingUsageSummary $trainingUsageSummary,
+    ): Response {
         Gate::authorize('viewAny', TrainingSession::class);
 
         $sessions = TrainingSession::query()
@@ -46,6 +49,7 @@ class TrainingSessionController extends Controller
 
         return Inertia::render('training/Sessions', [
             'sessions' => $sessions,
+            'usage' => $trainingUsageSummary->forUser($request->user()),
         ]);
     }
 
@@ -54,7 +58,7 @@ class TrainingSessionController extends Controller
         TrainingUsageGuard $trainingUsageGuard,
         RecordProductEvent $recordProductEvent,
     ): RedirectResponse {
-        $trainingUsageGuard->ensureCanCreateSession($request->user());
+        $trainingUsageGuard->ensureCanCreateSession($request->user(), $request->ip());
 
         $scenario = TrainingScenario::query()
             ->with('topic')

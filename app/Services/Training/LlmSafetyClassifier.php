@@ -4,6 +4,7 @@ namespace App\Services\Training;
 
 use App\Data\Llm\LlmChatRequest;
 use App\Data\Llm\LlmChatResponse;
+use App\Data\Llm\LlmUsageContext;
 use App\Data\Training\SafetyClassificationResult;
 use App\Models\LlmProvider;
 use App\Models\PromptTemplate;
@@ -26,6 +27,7 @@ class LlmSafetyClassifier
     public function classify(
         string $text,
         ?PromptTemplate $promptTemplate = null,
+        ?LlmUsageContext $usageContext = null,
     ): SafetyClassificationResult {
         $provider = $this->activeProvider();
 
@@ -46,7 +48,7 @@ class LlmSafetyClassifier
             promptVersion: $template['version'],
         );
 
-        $response = $this->llmClientManager->complete($provider, $request);
+        $response = $this->llmClientManager->complete($provider, $request, $usageContext);
         $classification = $this->parseResponse($response);
 
         return new SafetyClassificationResult(

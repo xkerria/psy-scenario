@@ -2,9 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\HasLlmProviderRateLimits;
+use App\LlmOperation;
 use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
 use App\Models\PromptTestCase;
+use App\Services\Llm\LlmUsageReservationManager;
 use App\Services\Prompt\PromptEvaluationRunner;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -14,9 +17,10 @@ use Throwable;
 
 class RunPromptEvaluationCase implements ShouldBeUnique, ShouldQueue
 {
+    use HasLlmProviderRateLimits;
     use Queueable;
 
-    public int $tries = 2;
+    public int $tries = 10;
 
     public int $timeout = 45;
 
@@ -34,8 +38,10 @@ class RunPromptEvaluationCase implements ShouldBeUnique, ShouldQueue
         $this->onQueue('evaluations');
     }
 
-    public function handle(PromptEvaluationRunner $runner): void
-    {
+    public function handle(
+        PromptEvaluationRunner $runner,
+        ?LlmUsageReservationManager $reservationManager = null,
+    ): void {
         $batch = PromptEvaluationBatch::query()
             ->with('promptTemplate')
             ->findOrFail($this->promptEvaluationBatchId);
@@ -51,6 +57,13 @@ class RunPromptEvaluationCase implements ShouldBeUnique, ShouldQueue
             useLive: $batch->mode === PromptEvaluationBatch::MODE_LIVE,
             promptTemplate: $batch->promptTemplate,
             batch: $batch,
+            usageContext: $batch->mode === PromptEvaluationBatch::MODE_LIVE
+                && $reservationManager !== null
+                ? $reservationManager->context(
+                    LlmOperation::PromptEvaluation,
+                    "{$batch->id}:{$testCase->id}",
+                )
+                : null,
         );
     }
 

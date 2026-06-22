@@ -2,8 +2,11 @@
 
 namespace App\Jobs;
 
+use App\Jobs\Concerns\HasLlmProviderRateLimits;
+use App\LlmOperation;
 use App\Models\TrainingSession;
 use App\Services\Training\LlmTrainingConversationGenerator;
+use App\Services\Training\TrainingLlmUsageManager;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -12,9 +15,10 @@ use Throwable;
 
 class GenerateTrainingGoals implements ShouldBeUnique, ShouldQueue
 {
+    use HasLlmProviderRateLimits;
     use Queueable;
 
-    public int $tries = 2;
+    public int $tries = 10;
 
     public int $timeout = 45;
 
@@ -38,8 +42,10 @@ class GenerateTrainingGoals implements ShouldBeUnique, ShouldQueue
         return ['training', 'training-session:'.$this->trainingSessionId, 'operation:goals'];
     }
 
-    public function handle(LlmTrainingConversationGenerator $generator): void
-    {
+    public function handle(
+        LlmTrainingConversationGenerator $generator,
+        TrainingLlmUsageManager $usageManager,
+    ): void {
         $trainingSession = TrainingSession::query()
             ->with('scenario')
             ->findOrFail($this->trainingSessionId);
@@ -48,7 +54,14 @@ class GenerateTrainingGoals implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $result = $generator->goals($trainingSession);
+        $result = $generator->goals(
+            $trainingSession,
+            usageContext: $usageManager->context(
+                $trainingSession,
+                LlmOperation::TrainingGoals,
+                $trainingSession->id,
+            ),
+        );
 
         $trainingSession->forceFill([
             'status' => TrainingSession::STATUS_SELECTING_GOAL,

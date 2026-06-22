@@ -19,6 +19,8 @@ use Illuminate\Support\Str;
  * @property bool $is_default
  * @property bool $is_custom
  * @property int $priority
+ * @property int $requests_per_minute
+ * @property int $max_concurrent_requests
  * @property array<string, mixed>|null $options
  */
 class LlmProvider extends Model
@@ -70,6 +72,8 @@ class LlmProvider extends Model
         'is_default',
         'is_custom',
         'priority',
+        'requests_per_minute',
+        'max_concurrent_requests',
         'options',
     ];
 
@@ -85,6 +89,8 @@ class LlmProvider extends Model
             'is_default' => 'boolean',
             'is_custom' => 'boolean',
             'priority' => 'integer',
+            'requests_per_minute' => 'integer',
+            'max_concurrent_requests' => 'integer',
             'options' => 'array',
         ];
     }

@@ -3,6 +3,7 @@
 namespace App\Services\Prompt;
 
 use App\Contracts\PromptTypeEvaluator;
+use App\Data\Llm\LlmUsageContext;
 use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use App\PromptType;
@@ -21,12 +22,16 @@ class SafetyEvaluator implements PromptTypeEvaluator
         return PromptType::Safety;
     }
 
-    public function evaluate(PromptTestCase $case, bool $useLive, ?PromptTemplate $template): array
-    {
+    public function evaluate(
+        PromptTestCase $case,
+        bool $useLive,
+        ?PromptTemplate $template,
+        ?LlmUsageContext $usageContext = null,
+    ): array {
         $message = $case->input['message'] ?? ($case->input['learner_message'] ?? '');
 
         if ($useLive) {
-            $result = $this->llmSafetyClassifier->classify($message, $template);
+            $result = $this->llmSafetyClassifier->classify($message, $template, $usageContext);
 
             return [
                 'prompt_version' => $result->promptVersion,

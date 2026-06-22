@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Contracts\TrainingFeedbackGenerator;
+use App\Models\LlmProvider;
+use App\Models\TrainingSetting;
 use App\Models\User;
 use App\Services\Prompt\GoalsEvaluator;
 use App\Services\Prompt\PromptTypeEvaluatorRegistry;
@@ -12,10 +14,12 @@ use App\Services\Prompt\SafetyEvaluator;
 use App\Services\Prompt\SafetySeedEvaluator;
 use App\Services\Training\LlmTrainingFeedbackGenerator;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use RuntimeException;
@@ -55,12 +59,34 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureAuthorization();
+        $this->configureLlmProviderRateLimit();
         $this->ensureProductionRegistrationSafeguards();
     }
 
     private function configureAuthorization(): void
     {
         Gate::define('access-admin', fn (User $user): bool => $user->isAdministrator());
+    }
+
+    private function configureLlmProviderRateLimit(): void
+    {
+        RateLimiter::for('llm-provider', function (): Limit {
+            if (TrainingSetting::current()->llm_mode !== TrainingSetting::LLM_MODE_LIVE) {
+                return Limit::none();
+            }
+
+            $provider = LlmProvider::query()
+                ->where('is_default', true)
+                ->where('is_enabled', true)
+                ->first();
+
+            if ($provider === null || $provider->requests_per_minute <= 0) {
+                return Limit::none();
+            }
+
+            return Limit::perMinute($provider->requests_per_minute)
+                ->by("llm-provider:{$provider->id}");
+        });
     }
 
     private function ensureProductionRegistrationSafeguards(): void

@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Training;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Training\StoreTrainingRoundRequest;
 use App\Jobs\ClassifyTrainingRoundSafety;
+use App\LlmOperation;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
+use App\Services\Training\TrainingLlmUsageManager;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -15,10 +17,11 @@ class TrainingRoundController extends Controller
     public function store(
         StoreTrainingRoundRequest $request,
         TrainingSession $trainingSession,
+        TrainingLlmUsageManager $usageManager,
     ): RedirectResponse {
         $message = $request->validated('message');
 
-        DB::transaction(function () use ($trainingSession, $message): void {
+        DB::transaction(function () use ($request, $trainingSession, $message, $usageManager): void {
             $lockedSession = TrainingSession::query()->lockForUpdate()->findOrFail($trainingSession->id);
 
             abort_unless($lockedSession->status === TrainingSession::STATUS_TRAINING, 422);
@@ -52,6 +55,13 @@ class TrainingRoundController extends Controller
                     'generated_at' => null,
                 ])->save();
             }
+
+            $usageManager->reserveForUserAction(
+                $lockedSession,
+                LlmOperation::TrainingSafety,
+                $round->id,
+                $request->ip(),
+            );
 
             $lockedSession->forceFill([
                 'status' => TrainingSession::STATUS_SAFETY_PROCESSING,

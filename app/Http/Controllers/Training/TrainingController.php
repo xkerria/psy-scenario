@@ -5,15 +5,22 @@ namespace App\Http\Controllers\Training;
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
 use App\Http\Controllers\Controller;
 use App\Models\LlmProvider;
+use App\Models\TrainingSetting;
+use App\Services\Training\TrainingUsageSummary;
 use App\Support\Training\DormitoryTrainingContent;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class TrainingController extends Controller
 {
-    public function index(EnsureDefaultTrainingCatalog $ensureDefaultTrainingCatalog): Response
-    {
+    public function index(
+        Request $request,
+        EnsureDefaultTrainingCatalog $ensureDefaultTrainingCatalog,
+        TrainingUsageSummary $trainingUsageSummary,
+    ): Response {
         $topic = $ensureDefaultTrainingCatalog();
+        $setting = TrainingSetting::current();
         $activeProvider = LlmProvider::query()
             ->where('is_default', true)
             ->where('is_enabled', true)
@@ -34,8 +41,12 @@ class TrainingController extends Controller
                 'response_starter' => collect(DormitoryTrainingContent::scenarios())
                     ->firstWhere('slug', $scenario->slug)['response_starter'] ?? '',
             ])->values(),
-            'aiProvider' => $activeProvider?->hasApiKey() === true
+            'aiProvider' => $setting->llm_mode === TrainingSetting::LLM_MODE_LIVE
+                && $activeProvider?->hasApiKey() === true
                 ? $activeProvider->name
+                : null,
+            'usage' => $request->user() !== null
+                ? $trainingUsageSummary->forUser($request->user())
                 : null,
         ]);
     }
