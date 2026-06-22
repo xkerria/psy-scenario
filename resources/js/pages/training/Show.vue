@@ -13,6 +13,7 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -179,6 +180,14 @@ const progressLabel = computed(
     () =>
         `${props.trainingSession.completed_rounds}/${props.trainingSession.max_rounds} 轮`,
 );
+const usageError = computed(
+    () =>
+        (concernForm.errors as Record<string, string | undefined>).usage ??
+        (messageForm.errors as Record<string, string | undefined>).usage ??
+        (stopForm.errors as Record<string, string | undefined>).usage ??
+        (retryForm.errors as Record<string, string | undefined>).usage ??
+        null,
+);
 
 const dimensionLabels: Record<string, string> = {
     fact_description: '事实',
@@ -277,6 +286,11 @@ function retryProcessing() {
             ref="conversation"
             class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 overflow-y-auto px-4 py-6 sm:px-6"
         >
+            <Alert v-if="usageError" variant="destructive">
+                <AlertTitle>当前操作无法使用真实 AI 额度</AlertTitle>
+                <AlertDescription>{{ usageError }}</AlertDescription>
+            </Alert>
+
             <div class="flex items-start gap-3">
                 <div
                     class="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"

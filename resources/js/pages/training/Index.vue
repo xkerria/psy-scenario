@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowRight, Bot, MessageCircleMore, ShieldCheck } from '@lucide/vue';
+import {
+    ArrowRight,
+    Bot,
+    CircleGauge,
+    MessageCircleMore,
+    ShieldCheck,
+} from '@lucide/vue';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,10 +38,34 @@ type Topic = {
     version: number;
 };
 
+type UsageLimit = {
+    used: number;
+    limit: number;
+    remaining: number;
+};
+
+type UsageSummary = {
+    is_exempt: boolean;
+    llm_mode: 'live' | 'fake';
+    can_start: boolean;
+    block_reason: string | null;
+    sessions: {
+        hourly: UsageLimit;
+        daily: UsageLimit;
+        monthly: UsageLimit;
+        processing: UsageLimit;
+    };
+    tokens: {
+        daily: UsageLimit;
+        monthly: UsageLimit;
+    };
+};
+
 const props = defineProps<{
     topic: Topic;
     scenarios: Scenario[];
     aiProvider: string | null;
+    usage: UsageSummary | null;
 }>();
 
 const page = usePage();
@@ -45,6 +76,12 @@ const form = useForm({
 
 const user = computed(() => page.props.auth.user);
 const canStartTraining = computed(() => Boolean(user.value?.email_verified_at));
+const hasAvailableQuota = computed(
+    () => props.usage?.is_exempt || props.usage?.can_start !== false,
+);
+const usageError = computed(
+    () => (form.errors as Record<string, string | undefined>).usage,
+);
 
 const selectedScenario = computed(() =>
     props.scenarios.find((scenario) => scenario.id === form.scenario_id),
@@ -56,7 +93,7 @@ function selectScenario(scenarioId: string) {
 }
 
 function submit() {
-    if (!canStartTraining.value) {
+    if (!canStartTraining.value || !hasAvailableQuota.value) {
         return;
     }
 
@@ -135,6 +172,74 @@ function submit() {
                         </div>
                     </div>
 
+                    <Card v-if="canStartTraining && usage">
+                        <CardHeader>
+                            <CardTitle
+                                class="flex items-center gap-2 text-base"
+                            >
+                                <CircleGauge class="size-4" />
+                                我的可用额度
+                            </CardTitle>
+                            <CardDescription>
+                                Token 包含等待执行任务的预留用量。
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent class="grid gap-3 sm:grid-cols-4">
+                            <div class="rounded-lg bg-muted/60 p-3">
+                                <p class="text-xs text-muted-foreground">
+                                    本小时训练
+                                </p>
+                                <p class="mt-1 font-semibold">
+                                    {{ usage.sessions.hourly.remaining }}
+                                    次可用
+                                </p>
+                            </div>
+                            <div class="rounded-lg bg-muted/60 p-3">
+                                <p class="text-xs text-muted-foreground">
+                                    今日训练
+                                </p>
+                                <p class="mt-1 font-semibold">
+                                    {{ usage.sessions.daily.remaining }}
+                                    次可用
+                                </p>
+                            </div>
+                            <div class="rounded-lg bg-muted/60 p-3">
+                                <p class="text-xs text-muted-foreground">
+                                    今日 Token
+                                </p>
+                                <p class="mt-1 font-semibold">
+                                    {{
+                                        usage.tokens.daily.remaining.toLocaleString()
+                                    }}
+                                </p>
+                            </div>
+                            <div class="rounded-lg bg-muted/60 p-3">
+                                <p class="text-xs text-muted-foreground">
+                                    处理中会话
+                                </p>
+                                <p class="mt-1 font-semibold">
+                                    {{ usage.sessions.processing.used }} /
+                                    {{ usage.sessions.processing.limit }}
+                                </p>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Alert
+                        v-if="
+                            canStartTraining &&
+                            usage &&
+                            !usage.can_start &&
+                            !usage.is_exempt
+                        "
+                        variant="destructive"
+                    >
+                        <AlertTitle>暂时无法开始新训练</AlertTitle>
+                        <AlertDescription>
+                            {{ usage.block_reason }}
+                        </AlertDescription>
+                    </Alert>
+
                     <div class="grid gap-3 md:grid-cols-2">
                         <button
                             v-for="scenario in scenarios"
@@ -168,6 +273,7 @@ function submit() {
                         </button>
                     </div>
                     <InputError :message="form.errors.scenario_id" />
+                    <InputError :message="usageError" />
 
                     <Card v-if="selectedScenario" class="border-primary/20">
                         <CardHeader>
@@ -213,7 +319,8 @@ function submit() {
                                     :disabled="
                                         form.processing ||
                                         !form.scenario_id ||
-                                        !form.consent_accepted
+                                        !form.consent_accepted ||
+                                        !hasAvailableQuota
                                     "
                                 >
                                     {{
