@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Training;
 
+use App\Actions\Analytics\RecordProductEvent;
 use App\Actions\Training\RecoverStaleTrainingSession;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Training\StoreTrainingSessionRequest;
@@ -9,6 +10,7 @@ use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Models\TrainingSetting;
+use App\Services\Training\TrainingUsageGuard;
 use App\Support\Training\DormitoryTrainingContent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,8 +49,13 @@ class TrainingSessionController extends Controller
         ]);
     }
 
-    public function store(StoreTrainingSessionRequest $request): RedirectResponse
-    {
+    public function store(
+        StoreTrainingSessionRequest $request,
+        TrainingUsageGuard $trainingUsageGuard,
+        RecordProductEvent $recordProductEvent,
+    ): RedirectResponse {
+        $trainingUsageGuard->ensureCanCreateSession($request->user());
+
         $scenario = TrainingScenario::query()
             ->with('topic')
             ->whereKey($request->validated('scenario_id'))
@@ -71,6 +78,17 @@ class TrainingSessionController extends Controller
         ]);
 
         Cookie::queue(self::VISITOR_COOKIE, $visitorId, 60 * 24 * 30);
+
+        $recordProductEvent(
+            event: 'training.session_created',
+            user: $request->user(),
+            metadata: [
+                'training_session_id' => $trainingSession->id,
+                'scenario_id' => $scenario->id,
+            ],
+            request: $request,
+            visitorId: $visitorId,
+        );
 
         return redirect()
             ->route('training.sessions.show', $trainingSession)

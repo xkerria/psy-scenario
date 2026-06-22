@@ -14,6 +14,7 @@ type Learner = {
     id: string;
     name: string;
     email: string;
+    registration_source: string;
     email_verified_at: string | null;
     invited_at: string | null;
     training_sessions_count: number;
@@ -218,6 +219,7 @@ const formatDate = (value: string | null): string => {
                         <tr>
                             <th class="px-4 py-3 font-medium">学员</th>
                             <th class="px-4 py-3 font-medium">邮箱状态</th>
+                            <th class="px-4 py-3 font-medium">来源</th>
                             <th class="px-4 py-3 font-medium">邀请时间</th>
                             <th class="px-4 py-3 font-medium">训练次数</th>
                             <th class="px-4 py-3 text-right font-medium">
@@ -245,6 +247,16 @@ const formatDate = (value: string | null): string => {
                                         learner.email_verified_at
                                             ? '已验证'
                                             : '待验证'
+                                    }}
+                                </Badge>
+                            </td>
+                            <td class="px-4 py-3">
+                                <Badge variant="outline">
+                                    {{
+                                        learner.registration_source ===
+                                        'invited'
+                                            ? '管理员邀请'
+                                            : '公开注册'
                                     }}
                                 </Badge>
                             </td>
@@ -282,7 +294,7 @@ const formatDate = (value: string | null): string => {
                         </tr>
                         <tr v-if="learners.data.length === 0">
                             <td
-                                colspan="5"
+                                colspan="6"
                                 class="px-4 py-10 text-center text-muted-foreground"
                             >
                                 尚未创建学员账号。

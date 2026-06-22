@@ -21,6 +21,7 @@ class CreateLearner
         $learner->forceFill([
             'email_verified_at' => $attributes['mark_verified'] ? now() : null,
             'invited_by_user_id' => $administrator->id,
+            'registration_source' => 'invited',
         ])->save();
 
         return $learner;

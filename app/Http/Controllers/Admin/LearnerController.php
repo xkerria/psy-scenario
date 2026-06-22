@@ -24,6 +24,7 @@ class LearnerController extends Controller
                 'id' => $learner->id,
                 'name' => $learner->name,
                 'email' => $learner->email,
+                'registration_source' => $learner->registration_source,
                 'email_verified_at' => $learner->email_verified_at?->toISOString(),
                 'invited_at' => $learner->invited_at?->toISOString(),
                 'training_sessions_count' => $learner->training_sessions_count,

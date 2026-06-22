@@ -31,6 +31,12 @@ use App\Http\Middleware\AuditAdminRequest;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
+Route::inertia('terms', 'legal/Terms', [
+    'version' => config('registration.terms_version'),
+])->name('terms');
+Route::inertia('privacy', 'legal/Privacy', [
+    'version' => config('registration.privacy_version'),
+])->name('privacy');
 
 Route::get('training', [TrainingController::class, 'index'])->name('training.index');
 
