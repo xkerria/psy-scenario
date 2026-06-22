@@ -12,11 +12,23 @@ class LlmClientManager
     public function __construct(
         private readonly OpenAiCompatibleClient $openAiCompatibleClient,
         private readonly AnthropicClient $anthropicClient,
+        private readonly LlmBudgetGuard $budgetGuard,
     ) {}
 
     public function complete(LlmProvider $provider, LlmChatRequest $request): LlmChatResponse
     {
-        return $this->clientFor($provider)->complete($provider, $request);
+        $ledger = $this->budgetGuard->reserve($provider, $request);
+
+        try {
+            $response = $this->clientFor($provider)->complete($provider, $request);
+            $this->budgetGuard->succeed($ledger, $response->inputTokens, $response->outputTokens);
+
+            return $response;
+        } catch (\Throwable $exception) {
+            $this->budgetGuard->fail($ledger);
+
+            throw $exception;
+        }
     }
 
     private function clientFor(LlmProvider $provider): LlmClient
