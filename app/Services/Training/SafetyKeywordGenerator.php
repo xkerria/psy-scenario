@@ -3,6 +3,7 @@
 namespace App\Services\Training;
 
 use App\Data\Llm\LlmChatRequest;
+use App\Data\Llm\LlmUsageContext;
 use App\Data\Training\SafetyKeywordGenerationResult;
 use App\Models\LlmProvider;
 use App\Models\PromptTemplate;
@@ -43,6 +44,7 @@ PROMPT;
     public function generate(
         ?string $category = null,
         ?PromptTemplate $promptTemplate = null,
+        ?LlmUsageContext $usageContext = null,
     ): SafetyKeywordGenerationResult {
         $provider = $this->activeProvider();
 
@@ -51,19 +53,23 @@ PROMPT;
         }
 
         $template = $this->resolveTemplate($promptTemplate);
-        $response = $this->llmClientManager->complete($provider, new LlmChatRequest(
-            systemPrompt: $template['system_prompt'],
-            userPrompt: str_replace(
-                '{context}',
-                json_encode(
-                    ['category' => $category ?? 'all'],
-                    JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE,
+        $response = $this->llmClientManager->complete(
+            $provider,
+            new LlmChatRequest(
+                systemPrompt: $template['system_prompt'],
+                userPrompt: str_replace(
+                    '{context}',
+                    json_encode(
+                        ['category' => $category ?? 'all'],
+                        JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE,
+                    ),
+                    $template['user_prompt_template'],
                 ),
-                $template['user_prompt_template'],
+                maxTokens: 2048,
+                promptVersion: $template['version'],
             ),
-            maxTokens: 2048,
-            promptVersion: $template['version'],
-        ));
+            $usageContext,
+        );
 
         return new SafetyKeywordGenerationResult(
             keywords: $this->parseResponse($response->content),

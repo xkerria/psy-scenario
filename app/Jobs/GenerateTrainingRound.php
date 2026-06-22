@@ -3,9 +3,12 @@
 namespace App\Jobs;
 
 use App\Actions\Analytics\RecordProductEvent;
+use App\Exceptions\LlmBudgetExceededException;
+use App\LlmOperation;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Services\Training\LlmTrainingConversationGenerator;
+use App\Services\Training\TrainingLlmUsageManager;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -43,6 +46,7 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
 
     public function handle(
         LlmTrainingConversationGenerator $generator,
+        TrainingLlmUsageManager $usageManager,
         ?RecordProductEvent $recordProductEvent = null,
     ): void {
         $round = TrainingRound::query()
@@ -56,7 +60,15 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $result = $generator->round($round->trainingSession, $round);
+        $result = $generator->round(
+            $round->trainingSession,
+            $round,
+            usageContext: $usageManager->context(
+                $round->trainingSession,
+                LlmOperation::TrainingRound,
+                $round->id,
+            ),
+        );
         $shouldGenerateReport = false;
         $didCompleteRound = false;
 
@@ -120,6 +132,16 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
         }
 
         if ($shouldGenerateReport) {
+            try {
+                $usageManager->reserve(
+                    $round->trainingSession,
+                    LlmOperation::TrainingReport,
+                    $round->training_session_id,
+                );
+            } catch (LlmBudgetExceededException) {
+                // The queued generator will use the deterministic local fallback.
+            }
+
             GenerateTrainingReport::dispatch($round->training_session_id)->afterCommit();
         }
     }

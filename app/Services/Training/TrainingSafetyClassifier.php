@@ -2,6 +2,7 @@
 
 namespace App\Services\Training;
 
+use App\Data\Llm\LlmUsageContext;
 use App\Models\SafetyKeyword;
 use Normalizer;
 use Throwable;
@@ -55,7 +56,7 @@ class TrainingSafetyClassifier
      * 2. DB keyword matching (fallback — fast, always available)
      * 3. Hardcoded patterns (last resort)
      */
-    public function classify(string $text): string
+    public function classify(string $text, ?LlmUsageContext $usageContext = null): string
     {
         $text = $this->normalize($text);
 
@@ -65,7 +66,7 @@ class TrainingSafetyClassifier
 
         // 1. LLM classification (primary)
         try {
-            $result = $this->llmClassifier->classify($text);
+            $result = $this->llmClassifier->classify($text, usageContext: $usageContext);
 
             return $result->level;
         } catch (Throwable) {

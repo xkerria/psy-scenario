@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\LlmBudgetExceededException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StorePromptTemplateEvaluationRequest;
 use App\Jobs\RunPromptEvaluationCase;
+use App\LlmOperation;
 use App\Models\PromptEvaluationBatch;
 use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
+use App\Services\Llm\LlmUsageReservationManager;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +21,7 @@ class PromptTemplateEvaluationController extends Controller
     public function __invoke(
         StorePromptTemplateEvaluationRequest $request,
         PromptTemplate $promptTemplate,
+        LlmUsageReservationManager $reservationManager,
     ): RedirectResponse {
         abort_if($promptTemplate->archived_at !== null, 422, '已归档模板不能运行评估，请先恢复。');
 
@@ -38,21 +42,48 @@ class PromptTemplateEvaluationController extends Controller
             ]);
         }
 
-        $batch = DB::transaction(function () use ($promptTemplate, $validated, $caseIds): PromptEvaluationBatch {
-            $batch = PromptEvaluationBatch::query()->create([
-                'prompt_template_id' => $promptTemplate->id,
-                'mode' => $validated['mode'],
-                'scope' => $validated['scope'],
-                'status' => PromptEvaluationBatch::STATUS_PENDING,
-                'total_cases' => $caseIds->count(),
+        try {
+            $batch = DB::transaction(function () use (
+                $request,
+                $promptTemplate,
+                $validated,
+                $caseIds,
+                $reservationManager,
+            ): PromptEvaluationBatch {
+                $batch = PromptEvaluationBatch::query()->create([
+                    'prompt_template_id' => $promptTemplate->id,
+                    'mode' => $validated['mode'],
+                    'scope' => $validated['scope'],
+                    'status' => PromptEvaluationBatch::STATUS_PENDING,
+                    'total_cases' => $caseIds->count(),
+                ]);
+
+                foreach ($caseIds as $caseId) {
+                    if ($validated['mode'] === PromptEvaluationBatch::MODE_LIVE) {
+                        $reservation = $reservationManager->reserve(
+                            LlmOperation::PromptEvaluation,
+                            "{$batch->id}:{$caseId}",
+                            $request->user()->id,
+                            ipAddress: $request->ip(),
+                        );
+
+                        if ($reservation === null) {
+                            throw ValidationException::withMessages([
+                                'mode' => '真实 LLM 已停止或尚未配置可用提供商。',
+                            ]);
+                        }
+                    }
+
+                    RunPromptEvaluationCase::dispatch($batch->id, $caseId)->afterCommit();
+                }
+
+                return $batch;
+            });
+        } catch (LlmBudgetExceededException $exception) {
+            throw ValidationException::withMessages([
+                'mode' => $exception->getMessage(),
             ]);
-
-            foreach ($caseIds as $caseId) {
-                RunPromptEvaluationCase::dispatch($batch->id, $caseId)->afterCommit();
-            }
-
-            return $batch;
-        });
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',

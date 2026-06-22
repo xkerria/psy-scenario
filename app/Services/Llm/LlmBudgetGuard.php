@@ -21,28 +21,44 @@ class LlmBudgetGuard
     ): LlmUsageLedger {
         $context ??= new LlmUsageContext;
         $estimatedTokens = $this->estimateTokens($request);
+
+        return $this->reserveEstimated($provider, $estimatedTokens, $context, $request->promptVersion);
+    }
+
+    public function reserveEstimated(
+        LlmProvider $provider,
+        int $estimatedTokens,
+        LlmUsageContext $context,
+        string $promptVersion = '',
+    ): LlmUsageLedger {
         $lockKey = 'llm-budget:'.now()->format('Y-m-d-H');
 
         return Cache::lock($lockKey, 10)->block(5, function () use (
             $provider,
-            $request,
             $context,
             $estimatedTokens,
+            $promptVersion,
         ): LlmUsageLedger {
             $setting = TrainingSetting::current();
+            $existingReservation = $context->reservationKey !== null
+                ? LlmUsageLedger::query()
+                    ->where('reservation_key', $context->reservationKey)
+                    ->first()
+                : null;
 
             if ($setting->llm_mode !== TrainingSetting::LLM_MODE_LIVE) {
+                if (
+                    $existingReservation !== null
+                    && $existingReservation->status === LlmUsageLedger::STATUS_RESERVED
+                ) {
+                    $this->release($existingReservation);
+                }
+
                 throw new LlmRealRequestsDisabledException('管理员已暂停真实 LLM 调用，系统当前使用 Fake 模式。');
             }
 
-            if ($context->reservationKey !== null) {
-                $existingReservation = LlmUsageLedger::query()
-                    ->where('reservation_key', $context->reservationKey)
-                    ->first();
-
-                if ($existingReservation !== null) {
-                    return $existingReservation;
-                }
+            if ($existingReservation !== null) {
+                return $existingReservation;
             }
 
             $this->ensureWithinBudget(
@@ -83,7 +99,7 @@ class LlmBudgetGuard
                 'ip_address_hash' => $context->ipAddressHash(),
                 'provider' => $provider->provider,
                 'model' => (string) $provider->default_model,
-                'prompt_version' => $request->promptVersion !== '' ? $request->promptVersion : null,
+                'prompt_version' => $promptVersion !== '' ? $promptVersion : null,
                 'status' => LlmUsageLedger::STATUS_RESERVED,
                 'estimated_tokens' => $estimatedTokens,
                 'reserved_tokens' => $estimatedTokens,

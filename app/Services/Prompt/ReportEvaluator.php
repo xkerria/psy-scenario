@@ -3,6 +3,7 @@
 namespace App\Services\Prompt;
 
 use App\Contracts\PromptTypeEvaluator;
+use App\Data\Llm\LlmUsageContext;
 use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use App\PromptType;
@@ -24,12 +25,16 @@ class ReportEvaluator implements PromptTypeEvaluator
         return PromptType::Report;
     }
 
-    public function evaluate(PromptTestCase $case, bool $useLive, ?PromptTemplate $template): array
-    {
+    public function evaluate(
+        PromptTestCase $case,
+        bool $useLive,
+        ?PromptTemplate $template,
+        ?LlmUsageContext $usageContext = null,
+    ): array {
         $session = $this->buildFakeTrainingSessionWithRounds($case);
 
         $result = $useLive
-            ? $this->liveGenerator->report($session, $template)
+            ? $this->liveGenerator->report($session, $template, $usageContext)
             : $this->fakeGenerator->report($session, $template?->version);
 
         return [

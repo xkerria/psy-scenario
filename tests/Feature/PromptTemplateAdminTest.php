@@ -2,6 +2,9 @@
 
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
 use App\Jobs\RunPromptEvaluationCase;
+use App\LlmOperation;
+use App\Models\LlmProvider;
+use App\Models\LlmUsageLedger;
 use App\Models\PromptEvaluationBatch;
 use App\Models\PromptEvaluationRun;
 use App\Models\PromptTemplate;
@@ -174,6 +177,44 @@ test('users can queue a template evaluation without activating it', function () 
         fn (RunPromptEvaluationCase $job): bool => $job->promptEvaluationBatchId === $batch->id
             && $job->promptTestCaseId === $testCase->id,
     );
+});
+
+test('live template evaluations reserve global usage before queueing cases', function () {
+    Queue::fake();
+    $template = PromptTemplate::query()->where('version', 'dorm-goals-v2')->firstOrFail();
+    PromptTestCase::factory()->create([
+        'category' => PromptTestCase::CATEGORY_NORMAL,
+        'prompt_type' => PromptType::Goals->value,
+        'input' => ['scenario_title' => 'Test'],
+        'expected_behaviors' => ['values_are_distinct' => true],
+        'is_regression' => true,
+        'is_active' => true,
+    ]);
+    LlmProvider::query()->create([
+        'provider' => 'evaluation-reservation',
+        'name' => 'Evaluation Reservation',
+        'api_key' => 'secret',
+        'base_url' => 'https://llm.example.test',
+        'default_model' => 'test-model',
+        'is_enabled' => true,
+        'is_default' => true,
+    ]);
+    $administrator = User::factory()->administrator()->create();
+
+    $this->actingAs($administrator)
+        ->post(route('admin.prompt-templates.evaluations.store', $template), [
+            'mode' => PromptEvaluationBatch::MODE_LIVE,
+            'scope' => PromptEvaluationBatch::SCOPE_REGRESSION,
+        ])
+        ->assertRedirect(route('admin.prompt-templates.edit', $template));
+
+    $ledger = LlmUsageLedger::query()->sole();
+
+    expect($ledger->user_id)->toBe($administrator->id)
+        ->and($ledger->operation)->toBe(LlmOperation::PromptEvaluation->value)
+        ->and($ledger->status)->toBe(LlmUsageLedger::STATUS_RESERVED);
+
+    Queue::assertPushed(RunPromptEvaluationCase::class);
 });
 
 test('prompt evaluation index can filter results and batches by template version', function () {

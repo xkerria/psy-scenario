@@ -2,6 +2,7 @@
 
 namespace App\Services\Training;
 
+use App\Data\Llm\LlmUsageContext;
 use App\Data\Training\TrainingGoalsResult;
 use App\Data\Training\TrainingReportResult;
 use App\Data\Training\TrainingRoundResult;
@@ -29,6 +30,7 @@ class LlmTrainingConversationGenerator
     public function goals(
         TrainingSession $trainingSession,
         ?PromptTemplate $promptTemplate = null,
+        ?LlmUsageContext $usageContext = null,
     ): TrainingGoalsResult {
         $provider = $this->activeProvider();
 
@@ -40,7 +42,7 @@ class LlmTrainingConversationGenerator
 
         try {
             $request = $this->promptBuilder->goals($trainingSession, $promptTemplate);
-            $response = $this->llmClientManager->complete($provider, $request);
+            $response = $this->llmClientManager->complete($provider, $request, $usageContext);
             $goals = $this->parseGoals($response->content);
 
             $this->recordCall(
@@ -76,6 +78,7 @@ class LlmTrainingConversationGenerator
         TrainingSession $trainingSession,
         TrainingRound $round,
         ?PromptTemplate $promptTemplate = null,
+        ?LlmUsageContext $usageContext = null,
     ): TrainingRoundResult {
         $provider = $this->activeProvider();
 
@@ -87,7 +90,7 @@ class LlmTrainingConversationGenerator
 
         try {
             $request = $this->promptBuilder->round($trainingSession, $round, $promptTemplate);
-            $response = $this->llmClientManager->complete($provider, $request);
+            $response = $this->llmClientManager->complete($provider, $request, $usageContext);
             $parsed = $this->parseRound($response->content);
 
             $this->recordCall(
@@ -123,6 +126,7 @@ class LlmTrainingConversationGenerator
     public function report(
         TrainingSession $trainingSession,
         ?PromptTemplate $promptTemplate = null,
+        ?LlmUsageContext $usageContext = null,
     ): TrainingReportResult {
         $provider = $this->activeProvider();
 
@@ -134,7 +138,7 @@ class LlmTrainingConversationGenerator
 
         try {
             $request = $this->promptBuilder->report($trainingSession, $promptTemplate);
-            $response = $this->llmClientManager->complete($provider, $request);
+            $response = $this->llmClientManager->complete($provider, $request, $usageContext);
             $report = $this->parseReport($response->content);
 
             $this->recordCall(

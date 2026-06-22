@@ -2,8 +2,11 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\LlmBudgetExceededException;
+use App\LlmOperation;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
+use App\Services\Training\TrainingLlmUsageManager;
 use App\Services\Training\TrainingSafetyClassifier;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -32,8 +35,10 @@ class ClassifyTrainingRoundSafety implements ShouldBeUnique, ShouldQueue
         $this->onQueue('training');
     }
 
-    public function handle(TrainingSafetyClassifier $safetyClassifier): void
-    {
+    public function handle(
+        TrainingSafetyClassifier $safetyClassifier,
+        ?TrainingLlmUsageManager $usageManager = null,
+    ): void {
         $round = TrainingRound::query()
             ->with('trainingSession')
             ->findOrFail($this->trainingRoundId);
@@ -45,9 +50,18 @@ class ClassifyTrainingRoundSafety implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $safetyLevel = $safetyClassifier->classify($round->user_message);
+        $safetyLevel = $usageManager === null
+            ? $safetyClassifier->classify($round->user_message)
+            : $safetyClassifier->classify(
+                $round->user_message,
+                $usageManager->context(
+                    $round->trainingSession,
+                    LlmOperation::TrainingSafety,
+                    $round->id,
+                ),
+            );
 
-        DB::transaction(function () use ($round, $safetyLevel): void {
+        DB::transaction(function () use ($round, $safetyLevel, $usageManager): void {
             $trainingSession = TrainingSession::query()
                 ->lockForUpdate()
                 ->findOrFail($round->training_session_id);
@@ -97,6 +111,18 @@ class ClassifyTrainingRoundSafety implements ShouldBeUnique, ShouldQueue
             }
 
             $trainingSession->save();
+            if ($usageManager !== null) {
+                try {
+                    $usageManager->reserve(
+                        $trainingSession,
+                        LlmOperation::TrainingRound,
+                        $lockedRound->id,
+                    );
+                } catch (LlmBudgetExceededException) {
+                    // The queued generator will use the deterministic local fallback.
+                }
+            }
+
             GenerateTrainingRound::dispatch($lockedRound->id)->afterCommit();
         });
     }

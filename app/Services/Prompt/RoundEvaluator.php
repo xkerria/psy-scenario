@@ -3,6 +3,7 @@
 namespace App\Services\Prompt;
 
 use App\Contracts\PromptTypeEvaluator;
+use App\Data\Llm\LlmUsageContext;
 use App\Models\PromptTemplate;
 use App\Models\PromptTestCase;
 use App\PromptType;
@@ -24,13 +25,17 @@ class RoundEvaluator implements PromptTypeEvaluator
         return PromptType::Round;
     }
 
-    public function evaluate(PromptTestCase $case, bool $useLive, ?PromptTemplate $template): array
-    {
+    public function evaluate(
+        PromptTestCase $case,
+        bool $useLive,
+        ?PromptTemplate $template,
+        ?LlmUsageContext $usageContext = null,
+    ): array {
         $session = $this->buildFakeTrainingSession($case);
         $round = $this->buildFakeTrainingRound($case);
 
         $result = $useLive
-            ? $this->liveGenerator->round($session, $round, $template)
+            ? $this->liveGenerator->round($session, $round, $template, $usageContext)
             : $this->fakeGenerator->round($session, $round, $template?->version);
 
         return [
