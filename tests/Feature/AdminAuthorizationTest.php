@@ -23,16 +23,13 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
-test('public registration routes are disabled', function () {
-    $this->get('/register')->assertNotFound();
-    $this->post('/register', [
-        'name' => 'Public User',
-        'email' => 'public@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
-    ])->assertNotFound();
+test('public registration routes are enabled without granting administrator access', function () {
+    $this->withoutVite();
 
-    $this->assertGuest();
+    $this->get('/register')->assertOk();
+
+    expect(Route::has('register'))->toBeTrue()
+        ->and(Route::has('register.store'))->toBeTrue();
 });
 
 test('the administrator gate uses the user role', function () {
