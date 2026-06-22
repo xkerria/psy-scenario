@@ -9,8 +9,10 @@ use App\Http\Requests\Admin\InviteLearnerRequest;
 use App\Http\Requests\Admin\StoreLearnerRequest;
 use App\Http\Requests\Admin\StorePromptTemplateEvaluationRequest;
 use App\Http\Requests\Admin\StoreSafetyKeywordRequest;
+use App\Http\Requests\Admin\UpdateLlmModeRequest;
 use App\Http\Requests\Admin\UpdatePromptTemplateRequest;
 use App\Http\Requests\Admin\UpdateSafetyKeywordRequest;
+use App\Http\Requests\Admin\UpdateUsageControlRequest;
 use App\Http\Requests\Admin\VerifyLearnerEmailRequest;
 use App\Http\Requests\AdminFormRequest;
 use App\Http\Requests\LlmProvider\StoreLlmProviderRequest;
@@ -53,6 +55,7 @@ test('verified non administrators cannot access backend routes', function (strin
     'safety keywords' => 'admin.safety-keywords.index',
     'llm providers' => 'llm-providers.index',
     'training settings' => 'training-settings.edit',
+    'usage controls' => 'admin.usage-controls.edit',
     'queue monitor' => 'queue-monitor',
 ]);
 
@@ -89,6 +92,8 @@ test('all backend form requests share the administrator authorization strategy',
         StoreSafetyKeywordRequest::class,
         UpdatePromptTemplateRequest::class,
         UpdateSafetyKeywordRequest::class,
+        UpdateLlmModeRequest::class,
+        UpdateUsageControlRequest::class,
         VerifyLearnerEmailRequest::class,
         StoreLlmProviderRequest::class,
         UpdateLlmProviderRequest::class,

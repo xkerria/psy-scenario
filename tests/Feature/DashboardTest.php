@@ -19,6 +19,9 @@ test('administrators can visit the dashboard', function () {
             ->component('Dashboard')
             ->has('stats')
             ->has('activeProvider')
+            ->where('llmBudget.mode', 'live')
+            ->has('llmBudget.daily')
+            ->has('llmBudget.monthly')
             ->has('recentSessions'),
         );
 });

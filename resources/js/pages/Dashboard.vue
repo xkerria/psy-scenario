@@ -5,6 +5,7 @@ import {
     Bot,
     CheckCircle2,
     Clock3,
+    Coins,
     MessagesSquare,
     ShieldAlert,
 } from '@lucide/vue';
@@ -16,6 +17,7 @@ import {
     index as sessionsIndex,
     show as sessionShow,
 } from '@/routes/admin/training-sessions';
+import { edit as usageControlsEdit } from '@/routes/admin/usage-controls';
 import { index as providersIndex } from '@/routes/llm-providers';
 
 type RecentSession = {
@@ -41,10 +43,21 @@ const props = defineProps<{
         configured: boolean;
     } | null;
     llmBudget: {
-        used_tokens: number;
-        limit_tokens: number;
-        usage_percent: number;
-        exhausted: boolean;
+        mode: 'live' | 'fake';
+        daily: {
+            used_tokens: number;
+            limit_tokens: number;
+            usage_percent: number;
+            exhausted: boolean;
+        };
+        monthly: {
+            used_tokens: number;
+            limit_tokens: number;
+            usage_percent: number;
+            exhausted: boolean;
+        };
+        reserved_count: number;
+        failed_count: number;
     };
     recentSessions: RecentSession[];
 }>();
@@ -101,6 +114,12 @@ const formatDate = (value: string | null): string => {
                     <Link :href="providersIndex()">
                         <Bot class="size-4" />
                         AI 配置
+                    </Link>
+                </Button>
+                <Button variant="outline" as-child>
+                    <Link :href="usageControlsEdit()">
+                        <Coins class="size-4" />
+                        配额与预算
                     </Link>
                 </Button>
                 <Button as-child>
@@ -191,31 +210,57 @@ const formatDate = (value: string | null): string => {
                 </div>
                 <div class="mt-3 rounded-md border p-4">
                     <div class="flex items-center justify-between gap-3">
-                        <p class="font-medium">本月 Token 预算</p>
+                        <p class="font-medium">真实 LLM 运行状态</p>
                         <Badge
                             :variant="
-                                llmBudget.exhausted
-                                    ? 'destructive'
-                                    : 'secondary'
+                                llmBudget.mode === 'live'
+                                    ? 'secondary'
+                                    : 'outline'
                             "
                         >
-                            {{ llmBudget.usage_percent }}%
+                            {{
+                                llmBudget.mode === 'live'
+                                    ? 'Live 模式'
+                                    : 'Fake 模式'
+                            }}
                         </Badge>
                     </div>
-                    <p class="mt-2 text-sm text-muted-foreground">
-                        {{ llmBudget.used_tokens.toLocaleString() }} /
-                        {{ llmBudget.limit_tokens.toLocaleString() }} tokens
+                    <p class="mt-3 text-sm text-muted-foreground">
+                        等待执行 {{ llmBudget.reserved_count }} 项 · 本月失败
+                        {{ llmBudget.failed_count }} 项
                     </p>
-                    <div class="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <div
-                            class="h-full rounded-full bg-primary transition-[width]"
-                            :class="{
-                                'bg-destructive': llmBudget.exhausted,
-                            }"
-                            :style="{
-                                width: `${Math.min(100, llmBudget.usage_percent)}%`,
-                            }"
-                        />
+                            v-for="period in [
+                                { label: '今日预算', data: llmBudget.daily },
+                                { label: '本月预算', data: llmBudget.monthly },
+                            ]"
+                            :key="period.label"
+                        >
+                            <div class="flex justify-between gap-3 text-sm">
+                                <span>{{ period.label }}</span>
+                                <span class="text-muted-foreground">
+                                    {{ period.data.usage_percent }}%
+                                </span>
+                            </div>
+                            <div
+                                class="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+                            >
+                                <div
+                                    class="h-full rounded-full bg-primary"
+                                    :class="{
+                                        'bg-destructive': period.data.exhausted,
+                                    }"
+                                    :style="{
+                                        width: `${period.data.usage_percent}%`,
+                                    }"
+                                />
+                            </div>
+                            <p class="mt-1 text-xs text-muted-foreground">
+                                {{ period.data.used_tokens.toLocaleString() }} /
+                                {{ period.data.limit_tokens.toLocaleString() }}
+                            </p>
+                        </div>
                     </div>
                 </div>
             </div>

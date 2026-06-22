@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ArchivePromptTemplateController;
 use App\Http\Controllers\Admin\DeletePromptTemplateController;
 use App\Http\Controllers\Admin\InviteLearnerController;
 use App\Http\Controllers\Admin\LearnerController;
+use App\Http\Controllers\Admin\LlmModeController;
 use App\Http\Controllers\Admin\PromptEvaluationController as AdminPromptEvaluationController;
 use App\Http\Controllers\Admin\PromptTemplateController as AdminPromptTemplateController;
 use App\Http\Controllers\Admin\PromptTemplateEvaluationController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Admin\RegenerateSafetyKeywordsController;
 use App\Http\Controllers\Admin\RestorePromptTemplateController;
 use App\Http\Controllers\Admin\SafetyKeywordController;
 use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
+use App\Http\Controllers\Admin\UsageControlController;
 use App\Http\Controllers\Admin\VerifyLearnerEmailController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DefaultLlmProviderController;
@@ -142,6 +144,13 @@ Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::cl
         ->name('training-settings.edit');
     Route::patch('training-settings', [TrainingSettingController::class, 'update'])
         ->name('training-settings.update');
+
+    Route::get('admin/usage-controls', [UsageControlController::class, 'edit'])
+        ->name('admin.usage-controls.edit');
+    Route::patch('admin/usage-controls', [UsageControlController::class, 'update'])
+        ->name('admin.usage-controls.update');
+    Route::patch('admin/usage-controls/llm-mode', LlmModeController::class)
+        ->name('admin.usage-controls.mode');
 });
 
 require __DIR__.'/settings.php';

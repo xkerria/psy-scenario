@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     BookOpen,
     Bot,
+    Coins,
     FileText,
     FlaskConical,
     FolderGit2,
@@ -32,6 +33,7 @@ import { index as promptEvaluationsIndex } from '@/routes/admin/prompt-evaluatio
 import { index as promptTemplatesIndex } from '@/routes/admin/prompt-templates';
 import { index as safetyKeywordsIndex } from '@/routes/admin/safety-keywords';
 import { index as trainingSessionsIndex } from '@/routes/admin/training-sessions';
+import { edit as usageControlsEdit } from '@/routes/admin/usage-controls';
 import { index as llmProvidersIndex } from '@/routes/llm-providers';
 import { index as learnerSessionsIndex } from '@/routes/training/sessions';
 import { edit as trainingSettingsEdit } from '@/routes/training-settings';
@@ -64,6 +66,11 @@ const mainNavItems: NavItem[] = [
         title: '训练设置',
         href: trainingSettingsEdit(),
         icon: Settings2,
+    },
+    {
+        title: '配额与预算',
+        href: usageControlsEdit(),
+        icon: Coins,
     },
     {
         title: 'Prompt 模板',
