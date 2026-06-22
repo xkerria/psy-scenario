@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
 最后更新：2026-06-22
-当前分支：`feature/invited-learners`
+当前分支：`feature/quota-budget-controls`
 
 ## 文档职责
 
@@ -51,7 +51,8 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 - 公开注册已开放，`/register` 注册成功后进入邮箱验证流程；公开注册用户固定为非管理员。
 - 注册要求同意当前版本的用户协议与隐私政策，并通过专用 IP/邮箱限流、Turnstile 和高风险邮箱域名控制。
 - 注册记录来源、首触 UTM、来源站点和关键转化事件，不记录训练消息或 Prompt 正文。
-- 每个普通账户受每日训练会话额度限制；所有 LLM 调用受全站月度 Token 预算熔断保护，后台 Dashboard 展示预算使用情况。
+- 普通账户同时受每小时、每日、每月训练次数，每日/月 Token 额度和最大处理中会话数限制；同一 IP 下的登录用户共享小时限流桶。
+- 学员在场景选择页和“我的训练”页面可查看剩余训练次数、Token 余额、处理中会话和当前 Live/Fake 模式；额度不足时任务入队前拒绝并显示明确原因。
 - 管理员仍可在 `/admin/learners` 创建学员。
 - 管理员可立即发送密码设置与邮箱验证邮件、稍后重发邀请，或在已线下确认邮箱归属时直接标记已验证。
 - 匿名访客只能访问首页和训练场景浏览页。
@@ -75,6 +76,7 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 - Horizon 提供队列监控、失败任务详情和重试工具。
 - 仪表盘通过 `auth`、`verified`、`can:access-admin` 和 `viewHorizon` Gate 保护。
 - Sail 包含专用 Horizon 服务。
+- 所有真实 LLM 队列任务按当前 Provider 共享每分钟请求限额和分布式并发槽位；限流释放的任务最多尝试十次。
 
 ### LLM 提供商
 
@@ -82,6 +84,9 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 - 后台可管理提供商、模型和默认提供商。
 - 已保存配置可执行限流的连接测试。
 - 生成失败或结构化输出无效时使用确定性本地生成器兜底。
+- `llm_usage_ledgers` 在任务入队前预留估算 Token，并记录用户、训练会话、操作类型、脱敏 IP 和幂等预留键；完成后按实际用量修正。
+- 用户日/月额度和全站日/月预算均在真实 LLM 请求前检查。后台可在 `/admin/usage-controls` 一键停止真实 LLM 并释放尚未执行的预留。
+- 每个 Provider 可独立配置每分钟请求数和最大并发数。
 
 ### Prompt 模板与版本工作流
 
@@ -168,6 +173,7 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - 训练会话列表和详情
 - LLM Providers
 - 训练设置
+- 配额与预算
 - Prompt 模板
 - Prompt 评估
 - Horizon 队列监控
@@ -200,8 +206,16 @@ sail artisan user:grant-admin user@example.com --revoke
 - `app/Services/Training/LlmTrainingConversationGenerator.php`
 - `app/Services/Training/FakeTrainingConversationGenerator.php`
 - `app/Services/Training/TrainingConversationPromptBuilder.php`
+- `app/Services/Training/TrainingUsageGuard.php`
+- `app/Services/Training/TrainingUsageSummary.php`
+- `app/Services/Training/TrainingLlmUsageManager.php`
+- `app/Services/Llm/LlmBudgetGuard.php`
+- `app/Services/Llm/LlmUsageReservationManager.php`
+- `app/Jobs/Middleware/ProviderConcurrencyLimited.php`
 - `resources/js/pages/training/Index.vue`
+- `resources/js/pages/training/Sessions.vue`
 - `resources/js/pages/training/Show.vue`
+- `resources/js/pages/admin/usage-controls/Edit.vue`
 
 ### Prompt 工程化
 
@@ -321,20 +335,23 @@ sail artisan user:grant-admin user@example.com --revoke
 - `2026_06_22_024257_create_llm_usage_ledgers_table.php`
 - `2026_06_22_024257_create_product_events_table.php`
 - `2026_06_22_025222_backfill_registration_source_for_existing_users.php`
+- `2026_06_22_091042_add_quota_controls_to_training_settings_table.php`
+- `2026_06_22_091043_add_attribution_to_llm_usage_ledgers_table.php`
+- `2026_06_22_091047_add_rate_limits_to_llm_providers_table.php`
 
 迁移已在 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- Pest：206 通过，4 跳过，1070 断言
+- Pest：241 通过，4 跳过，1249 断言
 - Larastan：0 错误
 - Laravel Pint：通过
 - 全量 Vue/TypeScript 类型检查、ESLint 通过
 - `git diff --check`：通过
-- Wayfinder 已在 Sail 内重新生成，包含公开注册与法律页面路由
+- Wayfinder 已在 Sail 内重新生成，包含配额与预算后台路由
 - Sail 前端生产构建通过；保留已知 Rolldown `INVALID_ANNOTATION` 警告
 
-邀请制学员、公开注册、用量台账和产品事件迁移已在本地 Sail MySQL 执行。
+配额设置、用量归属和 Provider 限流迁移已在本地 Sail MySQL 执行。
 
 本地 MySQL 已执行管理员与审计迁移，审计目标 ID 已修正为 ULID 兼容类型。迁移不会自动提升历史账号；当前本地数据库有 1 个管理员账号。
 
