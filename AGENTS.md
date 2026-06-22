@@ -131,6 +131,7 @@
 - Wayfinder 路由生成同样必须在 Sail 容器内运行：`sail artisan wayfinder:generate --with-form --no-interaction`。如果必须在宿主机执行，需要绕过 MySQL 连接：`DB_CONNECTION=sqlite DB_DATABASE=':memory:' php artisan wayfinder:generate --with-form --no-interaction`。
 - Sail ARM64 容器需要 `@rolldown/binding-linux-arm64-gnu` 原生绑定（已安装至 optionalDependencies）。不要移除该依赖。
 - `composer run dev` 同时启动应用服务器、Horizon listener、Pail 和 Vite；宿主机开发时使用此命令而非独立运行 `npm run dev`。
+- **AI 工具（Claude Code、Codex 等）执行 Artisan 命令必须使用 `sail artisan` 而非 `php artisan`。** 应用依赖 Sail 容器内的 MySQL、Redis 等服务，宿主机直接运行 `php artisan` 可能因数据库连接或环境变量缺失而失败。
 
 ---
 
