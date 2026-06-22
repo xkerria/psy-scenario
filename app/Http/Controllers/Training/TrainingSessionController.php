@@ -54,7 +54,7 @@ class TrainingSessionController extends Controller
         TrainingUsageGuard $trainingUsageGuard,
         RecordProductEvent $recordProductEvent,
     ): RedirectResponse {
-        $trainingUsageGuard->ensureCanCreateSession($request->user());
+        $trainingUsageGuard->ensureCanCreateSession($request->user(), $request->ip());
 
         $scenario = TrainingScenario::query()
             ->with('topic')

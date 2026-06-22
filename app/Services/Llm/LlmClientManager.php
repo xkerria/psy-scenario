@@ -5,6 +5,7 @@ namespace App\Services\Llm;
 use App\Contracts\LlmClient;
 use App\Data\Llm\LlmChatRequest;
 use App\Data\Llm\LlmChatResponse;
+use App\Data\Llm\LlmUsageContext;
 use App\Models\LlmProvider;
 
 class LlmClientManager
@@ -15,9 +16,12 @@ class LlmClientManager
         private readonly LlmBudgetGuard $budgetGuard,
     ) {}
 
-    public function complete(LlmProvider $provider, LlmChatRequest $request): LlmChatResponse
-    {
-        $ledger = $this->budgetGuard->reserve($provider, $request);
+    public function complete(
+        LlmProvider $provider,
+        LlmChatRequest $request,
+        ?LlmUsageContext $context = null,
+    ): LlmChatResponse {
+        $ledger = $this->budgetGuard->reserve($provider, $request, $context);
 
         try {
             $response = $this->clientFor($provider)->complete($provider, $request);

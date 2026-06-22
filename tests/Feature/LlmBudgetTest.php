@@ -1,9 +1,14 @@
 <?php
 
 use App\Data\Llm\LlmChatRequest;
+use App\Data\Llm\LlmUsageContext;
 use App\Exceptions\LlmBudgetExceededException;
+use App\Exceptions\LlmRealRequestsDisabledException;
 use App\Models\LlmProvider;
 use App\Models\LlmUsageLedger;
+use App\Models\TrainingSetting;
+use App\Models\User;
+use App\Services\Llm\LlmBudgetGuard;
 use App\Services\Llm\LlmClientManager;
 use Illuminate\Support\Facades\Http;
 
@@ -71,5 +76,74 @@ test('global monthly token budget stops requests before contacting the provider'
         ),
     ))->toThrow(LlmBudgetExceededException::class);
 
+    Http::assertNothingSent();
+});
+
+test('global daily token budget stops requests before contacting the provider', function () {
+    config()->set('training.site_daily_token_budget', 100);
+    $provider = createBudgetTestProvider();
+    TrainingSetting::current()->update(['site_daily_token_budget' => 100]);
+    LlmUsageLedger::factory()->create(['charged_tokens' => 100]);
+    Http::preventStrayRequests();
+
+    expect(fn () => app(LlmClientManager::class)->complete(
+        $provider,
+        new LlmChatRequest('系统提示', '用户提示', 20),
+    ))->toThrow(LlmBudgetExceededException::class, '全站今日');
+
+    Http::assertNothingSent();
+});
+
+test('user token budgets are enforced with attributed reservations', function () {
+    $provider = createBudgetTestProvider();
+    $user = User::factory()->create();
+    TrainingSetting::current()->update([
+        'user_daily_token_limit' => 100,
+        'user_monthly_token_limit' => 100,
+        'site_daily_token_budget' => 10000,
+        'site_monthly_token_budget' => 10000,
+    ]);
+    LlmUsageLedger::factory()->create([
+        'user_id' => $user->id,
+        'charged_tokens' => 100,
+    ]);
+    Http::preventStrayRequests();
+
+    expect(fn () => app(LlmClientManager::class)->complete(
+        $provider,
+        new LlmChatRequest('系统提示', '用户提示', 20),
+        new LlmUsageContext(userId: $user->id, operation: 'training_round'),
+    ))->toThrow(LlmBudgetExceededException::class, '用户今日');
+
+    Http::assertNothingSent();
+});
+
+test('reservation keys make budget reservations idempotent', function () {
+    $provider = createBudgetTestProvider();
+    $request = new LlmChatRequest('系统提示', '用户提示', 20);
+    $context = new LlmUsageContext(
+        operation: 'training_goals',
+        reservationKey: 'training-goals:test',
+    );
+    $guard = app(LlmBudgetGuard::class);
+
+    $first = $guard->reserve($provider, $request, $context);
+    $second = $guard->reserve($provider, $request, $context);
+
+    expect($second->is($first))->toBeTrue()
+        ->and(LlmUsageLedger::query()->count())->toBe(1);
+});
+
+test('fake mode blocks real requests before contacting the provider', function () {
+    $provider = createBudgetTestProvider();
+    TrainingSetting::current()->update(['llm_mode' => TrainingSetting::LLM_MODE_FAKE]);
+    Http::preventStrayRequests();
+
+    expect(fn () => app(LlmClientManager::class)->complete(
+        $provider,
+        new LlmChatRequest('系统提示', '用户提示', 20),
+    ))->toThrow(LlmRealRequestsDisabledException::class);
+
+    expect(LlmUsageLedger::query()->count())->toBe(0);
     Http::assertNothingSent();
 });
