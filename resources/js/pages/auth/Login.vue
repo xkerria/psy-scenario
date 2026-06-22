@@ -8,13 +8,14 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 
 defineOptions({
     layout: {
         title: '登录 PsyScenario',
-        description: '使用管理员创建的受邀账号登录',
+        description: '使用邮箱和密码登录，或创建新的学员账号',
     },
 });
 
@@ -98,4 +99,9 @@ defineProps<{
             </Button>
         </div>
     </Form>
+
+    <p class="mt-6 text-center text-sm text-muted-foreground">
+        还没有账号？
+        <TextLink :href="register()" class="font-medium"> 立即注册 </TextLink>
+    </p>
 </template>

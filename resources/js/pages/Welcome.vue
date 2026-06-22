@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { LogOut } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { dashboard, login } from '@/routes';
+import { dashboard, login, logout, register } from '@/routes';
 import { index as trainingIndex } from '@/routes/training';
 import { index as learnerSessionsIndex } from '@/routes/training/sessions';
 </script>
@@ -17,27 +18,37 @@ import { index as learnerSessionsIndex } from '@/routes/training/sessions';
             <header class="flex items-center justify-between gap-4">
                 <div class="font-semibold">PsyScenario</div>
                 <nav class="flex items-center gap-3 text-sm">
-                    <Link
-                        v-if="$page.props.auth.user"
-                        :href="
-                            $page.props.auth.user.is_admin
-                                ? dashboard()
-                                : learnerSessionsIndex()
-                        "
-                        class="text-muted-foreground hover:text-foreground"
-                    >
-                        {{
-                            $page.props.auth.user.is_admin
-                                ? 'Dashboard'
-                                : '我的训练'
-                        }}
-                    </Link>
+                    <template v-if="$page.props.auth.user">
+                        <Link
+                            :href="
+                                $page.props.auth.user.is_admin
+                                    ? dashboard()
+                                    : learnerSessionsIndex()
+                            "
+                            class="text-muted-foreground hover:text-foreground"
+                        >
+                            {{
+                                $page.props.auth.user.is_admin
+                                    ? 'Dashboard'
+                                    : '我的训练'
+                            }}
+                        </Link>
+                        <Link
+                            :href="logout()"
+                            method="post"
+                            as="button"
+                            class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                        >
+                            <LogOut class="h-3.5 w-3.5" />
+                            登出
+                        </Link>
+                    </template>
                     <Link
                         v-else
                         :href="login()"
                         class="text-muted-foreground hover:text-foreground"
                     >
-                        学员登录
+                        登录
                     </Link>
                 </nav>
             </header>
@@ -84,9 +95,17 @@ import { index as learnerSessionsIndex } from '@/routes/training/sessions';
                                         ? $page.props.auth.user.is_admin
                                             ? '进入后台'
                                             : '查看我的训练'
-                                        : '受邀学员登录'
+                                        : '登录'
                                 }}
                             </Link>
+                        </Button>
+                        <Button
+                            v-if="!$page.props.auth.user"
+                            size="lg"
+                            variant="ghost"
+                            as-child
+                        >
+                            <Link :href="register()">创建账号</Link>
                         </Button>
                     </div>
                 </div>
@@ -118,10 +137,10 @@ import { index as learnerSessionsIndex } from '@/routes/training/sessions';
                         </div>
                         <div class="rounded-lg border p-4">
                             <p class="font-medium text-foreground">
-                                邀请制学员
+                                注册与邮箱验证
                             </p>
                             <p class="mt-1">
-                                匿名访客只浏览场景；受邀并完成邮箱验证的学员可训练、继续和管理自己的记录。
+                                匿名访客可浏览场景；注册并完成邮箱验证后，可训练、继续和管理自己的记录。
                             </p>
                         </div>
                     </CardContent>

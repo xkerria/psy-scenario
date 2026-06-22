@@ -12,8 +12,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { home } from '@/routes';
-import { login } from '@/routes';
+import { home, login, register } from '@/routes';
 import { index as sessionsIndex, store } from '@/routes/training/sessions';
 import { notice as verificationNotice } from '@/routes/verification';
 
@@ -238,12 +237,19 @@ function submit() {
                                     class="text-sm leading-6 text-muted-foreground"
                                 >
                                     匿名访客可以浏览训练场景，但不能创建会话或调用
-                                    AI。学员账号由管理员邀请创建。
+                                    AI。注册并完成邮箱验证后即可开始训练。
                                 </p>
                             </div>
                             <div class="flex flex-wrap gap-3 border-t pt-4">
                                 <Button v-if="!user" as-child>
                                     <Link :href="login()">学员登录</Link>
+                                </Button>
+                                <Button
+                                    v-if="!user"
+                                    variant="secondary"
+                                    as-child
+                                >
+                                    <Link :href="register()">创建账号</Link>
                                 </Button>
                                 <Button v-else as-child>
                                     <Link :href="verificationNotice()">
