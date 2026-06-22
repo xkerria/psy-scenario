@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -54,11 +55,35 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureAuthorization();
+        $this->ensureProductionRegistrationSafeguards();
     }
 
     private function configureAuthorization(): void
     {
         Gate::define('access-admin', fn (User $user): bool => $user->isAdministrator());
+    }
+
+    private function ensureProductionRegistrationSafeguards(): void
+    {
+        if (! app()->isProduction()) {
+            return;
+        }
+
+        if (
+            ! config('registration.turnstile.enabled')
+            || blank(config('registration.turnstile.site_key'))
+            || blank(config('registration.turnstile.secret_key'))
+        ) {
+            throw new RuntimeException('Public registration requires Turnstile in production.');
+        }
+
+        if ((int) config('training.daily_session_limit') <= 0) {
+            throw new RuntimeException('Public registration requires a positive daily training session limit.');
+        }
+
+        if ((int) config('llm.monthly_token_budget') <= 0) {
+            throw new RuntimeException('Public registration requires a positive monthly LLM token budget.');
+        }
     }
 
     /**
