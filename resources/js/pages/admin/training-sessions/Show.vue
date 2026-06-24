@@ -18,7 +18,7 @@ type TrainingRound = {
     id: string;
     round_number: number;
     status: string;
-    user_message: string;
+    user_message: string | null;
     roleplay_response: string | null;
     coach_feedback: CoachFeedback | null;
     error: string | null;
@@ -58,6 +58,7 @@ type TrainingSessionDetail = {
     visitor_id: string;
     status: string;
     safety_level: string;
+    can_review_training_content: boolean;
     topic: string;
     topic_version: number;
     scenario: string;
@@ -241,6 +242,12 @@ const formatCost = (value: string): string => `$${Number(value).toFixed(6)}`;
         <section class="space-y-4">
             <h2 class="text-lg font-semibold">对话与逐轮反馈</h2>
             <div
+                v-if="!trainingSession.can_review_training_content"
+                class="rounded-md border border-dashed p-4 text-sm text-muted-foreground"
+            >
+                当前账号没有训练内容审查权限，学员消息、角色回复、反馈和报告正文已隐藏。
+            </div>
+            <div
                 v-if="trainingSession.rounds.length === 0"
                 class="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground"
             >
@@ -260,7 +267,10 @@ const formatCost = (value: string): string => `$${Number(value).toFixed(6)}`;
                         </Badge>
                     </div>
                 </div>
-                <div class="grid gap-3 lg:grid-cols-2">
+                <div
+                    v-if="trainingSession.can_review_training_content"
+                    class="grid gap-3 lg:grid-cols-2"
+                >
                     <div class="rounded-md bg-muted/50 p-3">
                         <p
                             class="flex items-center gap-2 text-xs text-muted-foreground"
@@ -269,7 +279,7 @@ const formatCost = (value: string): string => `$${Number(value).toFixed(6)}`;
                             学习者
                         </p>
                         <p class="mt-2 text-sm leading-6 whitespace-pre-wrap">
-                            {{ round.user_message }}
+                            {{ round.user_message ?? '—' }}
                         </p>
                     </div>
                     <div class="rounded-md bg-muted/50 p-3">
@@ -304,7 +314,13 @@ const formatCost = (value: string): string => `$${Number(value).toFixed(6)}`;
             </article>
         </section>
 
-        <section v-if="trainingSession.report" class="space-y-4">
+        <section
+            v-if="
+                trainingSession.can_review_training_content &&
+                trainingSession.report
+            "
+            class="space-y-4"
+        >
             <h2 class="text-lg font-semibold">最终训练报告</h2>
             <div class="grid gap-4 rounded-md border p-4">
                 <p class="text-sm leading-7">

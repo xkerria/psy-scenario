@@ -37,10 +37,13 @@ test('public registration routes are enabled without granting administrator acce
 
 test('the administrator gate uses the user role', function () {
     $administrator = User::factory()->administrator()->create();
+    $reviewer = User::factory()->trainingContentReviewer()->create();
     $regularUser = User::factory()->create();
 
     expect(Gate::forUser($administrator)->allows('access-admin'))->toBeTrue()
-        ->and(Gate::forUser($regularUser)->allows('access-admin'))->toBeFalse();
+        ->and(Gate::forUser($regularUser)->allows('access-admin'))->toBeFalse()
+        ->and(Gate::forUser($administrator)->allows('review-training-content'))->toBeFalse()
+        ->and(Gate::forUser($reviewer)->allows('review-training-content'))->toBeTrue();
 });
 
 test('verified non administrators cannot access backend routes', function (string $routeName) {
@@ -116,6 +119,7 @@ test('administrator access can be granted and revoked from the console', functio
         ->assertSuccessful();
 
     expect($user->refresh()->isAdministrator())->toBeTrue()
+        ->and($user->canReviewTrainingContent())->toBeFalse()
         ->and(AdminAuditLog::query()->where('action', 'admin.user.granted')->exists())->toBeTrue();
 
     $this->artisan('user:grant-admin', [
@@ -126,7 +130,22 @@ test('administrator access can be granted and revoked from the console', functio
         ->assertSuccessful();
 
     expect($user->refresh()->isAdministrator())->toBeFalse()
+        ->and($user->canReviewTrainingContent())->toBeFalse()
         ->and(AdminAuditLog::query()->where('action', 'admin.user.revoked')->exists())->toBeTrue();
+});
+
+test('administrator access can include training content review permission', function () {
+    $user = User::factory()->create(['email' => 'reviewer@example.com']);
+
+    $this->artisan('user:grant-admin', [
+        'email' => $user->email,
+        '--review-training-content' => true,
+    ])
+        ->expectsOutput("已授予 {$user->email} 管理员权限。")
+        ->assertSuccessful();
+
+    expect($user->refresh()->isAdministrator())->toBeTrue()
+        ->and($user->canReviewTrainingContent())->toBeTrue();
 });
 
 test('administrator audit subjects use ulid compatible storage', function () {
@@ -160,6 +179,24 @@ test('an initial administrator can be created securely from the console', functi
     $administrator = User::query()->where('email', 'first-admin@example.com')->sole();
 
     expect($administrator->isAdministrator())->toBeTrue()
+        ->and($administrator->canReviewTrainingContent())->toBeFalse()
         ->and($administrator->hasVerifiedEmail())->toBeTrue()
         ->and(AdminAuditLog::query()->where('action', 'admin.user.created')->exists())->toBeTrue();
+});
+
+test('initial administrator can be created with training content review permission', function () {
+    $this->artisan('user:create-admin', [
+        'email' => 'review-admin@example.com',
+        '--name' => 'Review Admin',
+        '--review-training-content' => true,
+    ])
+        ->expectsQuestion('管理员密码', 'StrongPassword123!')
+        ->expectsQuestion('确认管理员密码', 'StrongPassword123!')
+        ->expectsOutput('已创建管理员账号：review-admin@example.com')
+        ->assertSuccessful();
+
+    $administrator = User::query()->where('email', 'review-admin@example.com')->sole();
+
+    expect($administrator->isAdministrator())->toBeTrue()
+        ->and($administrator->canReviewTrainingContent())->toBeTrue();
 });

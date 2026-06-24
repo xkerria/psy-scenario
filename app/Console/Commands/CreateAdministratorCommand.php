@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
-#[Signature('user:create-admin {email : 管理员邮箱} {--name= : 管理员姓名}')]
+#[Signature('user:create-admin {email : 管理员邮箱} {--name= : 管理员姓名} {--review-training-content : 同时授予训练内容审查权限}')]
 #[Description('创建一个已验证的管理员账号')]
 class CreateAdministratorCommand extends Command
 {
@@ -27,6 +27,7 @@ class CreateAdministratorCommand extends Command
             : (string) $this->ask('管理员姓名');
         $password = $this->secret('管理员密码');
         $passwordConfirmation = $this->secret('确认管理员密码');
+        $canReviewTrainingContent = (bool) $this->option('review-training-content');
 
         try {
             $user = DB::transaction(function () use (
@@ -34,6 +35,7 @@ class CreateAdministratorCommand extends Command
                 $name,
                 $password,
                 $passwordConfirmation,
+                $canReviewTrainingContent,
                 $recordAdminAudit,
             ) {
                 $validated = Validator::make([
@@ -56,6 +58,7 @@ class CreateAdministratorCommand extends Command
                 $user->forceFill([
                     'email_verified_at' => now(),
                     'is_admin' => true,
+                    'can_review_training_content' => $canReviewTrainingContent,
                     'registration_source' => 'administrator',
                 ])->save();
 
@@ -63,7 +66,10 @@ class CreateAdministratorCommand extends Command
                     actor: null,
                     action: 'admin.user.created',
                     subject: $user,
-                    metadata: ['source' => 'console'],
+                    metadata: [
+                        'source' => 'console',
+                        'can_review_training_content' => $canReviewTrainingContent,
+                    ],
                     routeName: 'console:user:create-admin',
                     method: 'CLI',
                 );

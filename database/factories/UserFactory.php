@@ -51,6 +51,13 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function trainingContentReviewer(): static
+    {
+        return $this->administrator()->state(fn (array $attributes) => [
+            'can_review_training_content' => true,
+        ]);
+    }
+
     /**
      * Indicate that the model has two-factor authentication configured.
      */

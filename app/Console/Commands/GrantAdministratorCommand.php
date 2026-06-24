@@ -9,7 +9,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
-#[Signature('user:grant-admin {email : 用户邮箱} {--revoke : 撤销管理员权限}')]
+#[Signature('user:grant-admin {email : 用户邮箱} {--revoke : 撤销管理员权限} {--review-training-content : 同时授予训练内容审查权限}')]
 #[Description('授予或撤销用户的管理员权限')]
 class GrantAdministratorCommand extends Command
 {
@@ -26,15 +26,22 @@ class GrantAdministratorCommand extends Command
         }
 
         $isAdmin = ! $this->option('revoke');
+        $canReviewTrainingContent = $isAdmin && (bool) $this->option('review-training-content');
 
-        DB::transaction(function () use ($isAdmin, $recordAdminAudit, $user): void {
-            $user->forceFill(['is_admin' => $isAdmin])->save();
+        DB::transaction(function () use ($canReviewTrainingContent, $isAdmin, $recordAdminAudit, $user): void {
+            $user->forceFill([
+                'is_admin' => $isAdmin,
+                'can_review_training_content' => $canReviewTrainingContent,
+            ])->save();
 
             $recordAdminAudit(
                 actor: null,
                 action: $isAdmin ? 'admin.user.granted' : 'admin.user.revoked',
                 subject: $user,
-                metadata: ['source' => 'console'],
+                metadata: [
+                    'source' => 'console',
+                    'can_review_training_content' => $canReviewTrainingContent,
+                ],
                 routeName: 'console:user:grant-admin',
                 method: 'CLI',
             );
