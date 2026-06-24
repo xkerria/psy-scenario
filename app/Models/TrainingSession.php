@@ -168,6 +168,14 @@ class TrainingSession extends Model
     }
 
     /**
+     * @return HasMany<LlmUsageLedger, $this>
+     */
+    public function llmUsageLedgers(): HasMany
+    {
+        return $this->hasMany(LlmUsageLedger::class);
+    }
+
+    /**
      * @return HasOne<LlmCall, $this>
      */
     public function latestLlmCall(): HasOne

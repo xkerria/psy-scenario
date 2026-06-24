@@ -37,7 +37,9 @@ class ProviderConcurrencyLimited
         $lock = $this->acquireSlot($provider);
 
         if ($lock === null) {
-            $job->release(5);
+            if (method_exists($job, 'release')) {
+                $job->release(5);
+            }
 
             return;
         }

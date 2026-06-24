@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\DeletePromptTemplateController;
 use App\Http\Controllers\Admin\InviteLearnerController;
 use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LlmModeController;
+use App\Http\Controllers\Admin\LlmUsageController;
 use App\Http\Controllers\Admin\PromptEvaluationController as AdminPromptEvaluationController;
 use App\Http\Controllers\Admin\PromptTemplateController as AdminPromptTemplateController;
 use App\Http\Controllers\Admin\PromptTemplateEvaluationController;
@@ -151,6 +152,8 @@ Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::cl
         ->name('admin.usage-controls.update');
     Route::patch('admin/usage-controls/llm-mode', LlmModeController::class)
         ->name('admin.usage-controls.mode');
+    Route::get('admin/llm-usage', [LlmUsageController::class, 'index'])
+        ->name('admin.llm-usage.index');
 });
 
 require __DIR__.'/settings.php';

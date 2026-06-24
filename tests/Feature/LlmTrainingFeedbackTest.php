@@ -2,8 +2,9 @@
 
 use App\Actions\Llm\EnsureDefaultLlmProviders;
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
-use App\Models\LlmCall;
+use App\LlmOperation;
 use App\Models\LlmProvider;
+use App\Models\LlmUsageLedger;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Services\Training\LlmTrainingConversationGenerator;
@@ -76,17 +77,29 @@ test('OpenAI-compatible provider generates contextual goal options', function ()
     $provider->forceFill([
         'api_key' => 'deepseek-secret',
         'default_model' => 'deepseek-v4-flash',
+        'input_token_price_per_million' => 1.000000,
+        'output_token_price_per_million' => 10.000000,
     ])->save();
     $provider->markAsDefault();
 
+    $trainingSession = createLlmConversationSession();
     $result = app(LlmTrainingConversationGenerator::class)
-        ->goals(createLlmConversationSession());
+        ->goals($trainingSession);
 
     expect($result->provider)->toBe(LlmProvider::PROVIDER_DEEPSEEK)
         ->and($result->goals)->toHaveCount(4)
         ->and($result->goals[0]['label'])->toBe('说明影响');
 
-    expect(LlmCall::query()->firstOrFail()->status)->toBe(LlmCall::STATUS_SUCCEEDED);
+    $ledger = LlmUsageLedger::query()->sole();
+
+    expect($ledger->status)->toBe(LlmUsageLedger::STATUS_SUCCEEDED)
+        ->and($ledger->training_session_id)->toBe($trainingSession->id)
+        ->and($ledger->operation)->toBe(LlmOperation::TrainingGoals->value)
+        ->and($ledger->input_tokens)->toBe(300)
+        ->and($ledger->output_tokens)->toBe(160)
+        ->and($ledger->input_token_price_per_million)->toBe('1.000000')
+        ->and($ledger->output_token_price_per_million)->toBe('10.000000')
+        ->and($ledger->estimated_cost)->toBe('0.001900');
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.deepseek.com/chat/completions'
         && $request->hasHeader('Authorization', 'Bearer deepseek-secret')
@@ -136,6 +149,13 @@ test('Anthropic provider generates a roleplay response and coach score', functio
         ->and($result->coachFeedback['score'])->toBe(8)
         ->and($result->roleplayResponse)->toContain('希望');
 
+    $ledger = LlmUsageLedger::query()->sole();
+
+    expect($ledger->status)->toBe(LlmUsageLedger::STATUS_SUCCEEDED)
+        ->and($ledger->operation)->toBe(LlmOperation::TrainingRound->value)
+        ->and($ledger->training_session_id)->toBe($trainingSession->id)
+        ->and($ledger->training_round_id)->toBe($round->id);
+
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.anthropic.com/v1/messages'
         && $request->hasHeader('x-api-key', 'anthropic-secret')
         && $request['model'] === 'claude-sonnet-4-6');
@@ -164,5 +184,10 @@ test('invalid LLM output falls back without exposing raw content', function () {
     expect($result->provider)->toBe('fake')
         ->and($result->goals)->toHaveCount(4);
 
-    expect(LlmCall::query()->firstOrFail()->status)->toBe(LlmCall::STATUS_FAILED);
+    $ledger = LlmUsageLedger::query()->sole();
+
+    expect($ledger->status)->toBe(LlmUsageLedger::STATUS_FALLBACK)
+        ->and($ledger->operation)->toBe(LlmOperation::TrainingGoals->value)
+        ->and($ledger->fallback_type)->toBe(LlmUsageLedger::FALLBACK_LOCAL)
+        ->and($ledger->fallback_reason)->not->toBeNull();
 });

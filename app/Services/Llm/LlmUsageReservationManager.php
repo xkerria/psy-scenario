@@ -20,6 +20,7 @@ class LlmUsageReservationManager
         ?string $userId = null,
         ?string $trainingSessionId = null,
         ?string $ipAddress = null,
+        int $attempt = 1,
     ): ?LlmUsageLedger {
         $provider = $this->activeProvider();
 
@@ -37,6 +38,7 @@ class LlmUsageReservationManager
                     $userId,
                     $trainingSessionId,
                     $ipAddress,
+                    $attempt,
                 ),
             );
         } catch (LlmRealRequestsDisabledException) {
@@ -50,19 +52,30 @@ class LlmUsageReservationManager
         ?string $userId = null,
         ?string $trainingSessionId = null,
         ?string $ipAddress = null,
+        int $attempt = 1,
     ): LlmUsageContext {
         return new LlmUsageContext(
             userId: $userId,
             trainingSessionId: $trainingSessionId,
+            trainingRoundId: $this->trainingRoundId($operation, $resourceId),
             operation: $operation->value,
             reservationKey: $this->reservationKey($operation, $resourceId),
             ipAddress: $ipAddress,
+            attempt: $attempt,
         );
     }
 
     public function reservationKey(LlmOperation $operation, string $resourceId): string
     {
         return "{$operation->value}:{$resourceId}";
+    }
+
+    private function trainingRoundId(LlmOperation $operation, string $resourceId): ?string
+    {
+        return match ($operation) {
+            LlmOperation::TrainingRound, LlmOperation::TrainingSafety => $resourceId,
+            default => null,
+        };
     }
 
     private function activeProvider(): ?LlmProvider

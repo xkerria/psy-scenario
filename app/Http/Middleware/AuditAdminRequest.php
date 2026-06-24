@@ -51,6 +51,7 @@ class AuditAdminRequest
         'admin.usage-controls.edit' => 'admin.usage_controls.viewed',
         'admin.usage-controls.update' => 'admin.usage_controls.updated',
         'admin.usage-controls.mode' => 'admin.llm_mode.updated',
+        'admin.llm-usage.index' => 'admin.llm_usage.viewed',
     ];
 
     public function __construct(

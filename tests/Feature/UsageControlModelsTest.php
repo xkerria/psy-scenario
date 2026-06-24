@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\LlmBudgetAlert;
 use App\Models\LlmProvider;
 use App\Models\LlmUsageLedger;
 use App\Models\TrainingSetting;
@@ -42,21 +43,55 @@ test('llm usage ledger stores attribution and reservation fields', function () {
         'reservation_key' => 'goals:test-session',
         'ip_address_hash' => hash('sha256', '127.0.0.1'),
         'reserved_tokens' => 250,
+        'duration_ms' => 890,
+        'attempt' => 2,
+        'input_token_price_per_million' => 1.250000,
+        'output_token_price_per_million' => 5.000000,
+        'pricing_currency' => 'USD',
+        'estimated_cost' => 0.000275,
     ]);
 
     expect($ledger->user->is($user))->toBeTrue()
         ->and($ledger->operation)->toBe('training_goals')
-        ->and($ledger->reserved_tokens)->toBe(250);
+        ->and($ledger->reserved_tokens)->toBe(250)
+        ->and($ledger->duration_ms)->toBe(890)
+        ->and($ledger->attempt)->toBe(2)
+        ->and($ledger->input_token_price_per_million)->toBe('1.250000')
+        ->and($ledger->output_token_price_per_million)->toBe('5.000000')
+        ->and($ledger->pricing_currency)->toBe('USD')
+        ->and($ledger->estimated_cost)->toBe('0.000275');
 });
 
-test('llm provider rate limit settings are cast to integers', function () {
+test('llm provider rate limit and pricing settings are cast', function () {
     $provider = LlmProvider::query()->create([
         'provider' => 'rate-limit-test',
         'name' => 'Rate Limit Test',
         'requests_per_minute' => 25,
         'max_concurrent_requests' => 2,
+        'input_token_price_per_million' => 0.750000,
+        'output_token_price_per_million' => 3.500000,
+        'pricing_currency' => 'USD',
     ]);
 
     expect($provider->requests_per_minute)->toBe(25)
-        ->and($provider->max_concurrent_requests)->toBe(2);
+        ->and($provider->max_concurrent_requests)->toBe(2)
+        ->and($provider->input_token_price_per_million)->toBe('0.750000')
+        ->and($provider->output_token_price_per_million)->toBe('3.500000')
+        ->and($provider->pricing_currency)->toBe('USD');
+});
+
+test('llm budget alerts are unique by scope period and threshold', function () {
+    $alert = LlmBudgetAlert::factory()->create([
+        'scope' => LlmBudgetAlert::SCOPE_MONTHLY,
+        'period_start' => today()->startOfMonth(),
+        'threshold_percent' => 80,
+        'budget_tokens' => 1000000,
+        'used_tokens' => 820000,
+        'estimated_cost' => 4.250000,
+    ]);
+
+    expect($alert->scope)->toBe(LlmBudgetAlert::SCOPE_MONTHLY)
+        ->and($alert->period_start->isSameDay(today()->startOfMonth()))->toBeTrue()
+        ->and($alert->threshold_percent)->toBe(80)
+        ->and($alert->estimated_cost)->toBe('4.250000');
 });

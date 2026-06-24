@@ -29,14 +29,19 @@ type TrainingRound = {
 
 type LlmCall = {
     id: string;
+    operation: string;
     provider: string;
     model: string;
     status: string;
     duration_ms: number | null;
     input_tokens: number | null;
     output_tokens: number | null;
+    charged_tokens: number;
+    estimated_cost: string;
+    attempt: number;
     error_type: string | null;
     http_status: number | null;
+    fallback_type: string | null;
     created_at: string | null;
 };
 
@@ -142,6 +147,8 @@ const safetyLevelLabel = (level: string): string => {
 
     return level;
 };
+
+const formatCost = (value: string): string => `$${Number(value).toFixed(6)}`;
 </script>
 
 <template>
@@ -356,12 +363,14 @@ const safetyLevelLabel = (level: string): string => {
                         <thead class="border-b bg-muted/40 text-left">
                             <tr>
                                 <th class="px-4 py-3 font-medium">时间</th>
+                                <th class="px-4 py-3 font-medium">功能</th>
                                 <th class="px-4 py-3 font-medium">状态</th>
                                 <th class="px-4 py-3 font-medium">
                                     供应商 / 模型
                                 </th>
                                 <th class="px-4 py-3 font-medium">耗时</th>
                                 <th class="px-4 py-3 font-medium">Token</th>
+                                <th class="px-4 py-3 font-medium">金额</th>
                                 <th class="px-4 py-3 font-medium">错误</th>
                             </tr>
                         </thead>
@@ -373,6 +382,7 @@ const safetyLevelLabel = (level: string): string => {
                                 <td class="px-4 py-3">
                                     {{ formatDate(call.created_at) }}
                                 </td>
+                                <td class="px-4 py-3">{{ call.operation }}</td>
                                 <td class="px-4 py-3">{{ call.status }}</td>
                                 <td class="px-4 py-3">
                                     {{ call.provider }} / {{ call.model }}
@@ -386,15 +396,24 @@ const safetyLevelLabel = (level: string): string => {
                                 </td>
                                 <td class="px-4 py-3">
                                     {{ call.input_tokens ?? '—' }} /
-                                    {{ call.output_tokens ?? '—' }}
+                                    {{ call.output_tokens ?? '—' }} ·
+                                    {{ call.charged_tokens }}
                                 </td>
                                 <td class="px-4 py-3">
-                                    {{ call.error_type ?? '—' }}
+                                    {{ formatCost(call.estimated_cost) }}
+                                </td>
+                                <td class="px-4 py-3">
+                                    {{
+                                        call.error_type ??
+                                        call.fallback_type ??
+                                        call.http_status ??
+                                        '—'
+                                    }}
                                 </td>
                             </tr>
                             <tr v-if="trainingSession.llm_calls.length === 0">
                                 <td
-                                    colspan="6"
+                                    colspan="8"
                                     class="px-4 py-8 text-center text-muted-foreground"
                                 >
                                     暂无 LLM 调用记录。

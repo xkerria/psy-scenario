@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
+use App\Models\LlmUsageLedger;
 use App\Models\TrainingSession;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -93,13 +94,17 @@ test('administrators can view full training session details', function () {
         ],
     ]);
 
-    $trainingSession->llmCalls()->create([
+    $trainingSession->llmUsageLedgers()->create([
+        'operation' => 'training_round',
         'provider' => 'deepseek',
         'model' => 'deepseek-chat',
-        'status' => 'succeeded',
+        'status' => LlmUsageLedger::STATUS_SUCCEEDED,
+        'estimated_tokens' => 500,
+        'reserved_tokens' => 500,
         'duration_ms' => 800,
         'input_tokens' => 300,
         'output_tokens' => 180,
+        'charged_tokens' => 480,
     ]);
 
     $this->actingAs($user)

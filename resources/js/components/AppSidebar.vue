@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     BookOpen,
     Bot,
+    ChartColumn,
     Coins,
     FileText,
     FlaskConical,
@@ -29,6 +30,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard, queueMonitor } from '@/routes';
 import { index as learnersIndex } from '@/routes/admin/learners';
+import { index as llmUsageIndex } from '@/routes/admin/llm-usage';
 import { index as promptEvaluationsIndex } from '@/routes/admin/prompt-evaluations';
 import { index as promptTemplatesIndex } from '@/routes/admin/prompt-templates';
 import { index as safetyKeywordsIndex } from '@/routes/admin/safety-keywords';
@@ -71,6 +73,11 @@ const mainNavItems: NavItem[] = [
         title: '配额与预算',
         href: usageControlsEdit(),
         icon: Coins,
+    },
+    {
+        title: 'LLM 用量',
+        href: llmUsageIndex(),
+        icon: ChartColumn,
     },
     {
         title: 'Prompt 模板',

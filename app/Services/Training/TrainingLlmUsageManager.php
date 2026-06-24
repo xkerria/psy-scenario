@@ -21,6 +21,7 @@ class TrainingLlmUsageManager
         LlmOperation $operation,
         string $resourceId,
         ?string $ipAddress = null,
+        int $attempt = 1,
     ): ?LlmUsageLedger {
         return $this->reservationManager->reserve(
             $operation,
@@ -28,6 +29,7 @@ class TrainingLlmUsageManager
             $trainingSession->user_id,
             $trainingSession->id,
             $ipAddress,
+            $attempt,
         );
     }
 
@@ -36,9 +38,10 @@ class TrainingLlmUsageManager
         LlmOperation $operation,
         string $resourceId,
         ?string $ipAddress = null,
+        int $attempt = 1,
     ): ?LlmUsageLedger {
         try {
-            return $this->reserve($trainingSession, $operation, $resourceId, $ipAddress);
+            return $this->reserve($trainingSession, $operation, $resourceId, $ipAddress, $attempt);
         } catch (LlmBudgetExceededException $exception) {
             throw ValidationException::withMessages([
                 'usage' => $exception->getMessage(),
@@ -51,6 +54,7 @@ class TrainingLlmUsageManager
         LlmOperation $operation,
         string $resourceId,
         ?string $ipAddress = null,
+        int $attempt = 1,
     ): LlmUsageContext {
         return $this->reservationManager->context(
             $operation,
@@ -58,6 +62,7 @@ class TrainingLlmUsageManager
             $trainingSession->user_id,
             $trainingSession->id,
             $ipAddress,
+            $attempt,
         );
     }
 }

@@ -6,9 +6,9 @@ use App\Data\Llm\LlmUsageContext;
 use App\Data\Training\TrainingGoalsResult;
 use App\Data\Training\TrainingReportResult;
 use App\Data\Training\TrainingRoundResult;
-use App\Exceptions\LlmRequestFailedException;
-use App\Models\LlmCall;
+use App\LlmOperation;
 use App\Models\LlmProvider;
+use App\Models\LlmUsageLedger;
 use App\Models\PromptTemplate;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
@@ -32,27 +32,27 @@ class LlmTrainingConversationGenerator
         ?PromptTemplate $promptTemplate = null,
         ?LlmUsageContext $usageContext = null,
     ): TrainingGoalsResult {
+        $usageContext ??= $this->usageContext(
+            $trainingSession,
+            LlmOperation::TrainingGoals,
+            $trainingSession->id,
+        );
         $provider = $this->activeProvider();
 
         if ($provider === null) {
+            $this->llmClientManager->fallback(
+                $usageContext,
+                LlmUsageLedger::FALLBACK_LOCAL,
+                'no_active_provider',
+            );
+
             return $this->fallbackGenerator->goals($trainingSession, $promptTemplate?->version);
         }
-
-        $startedAt = hrtime(true);
 
         try {
             $request = $this->promptBuilder->goals($trainingSession, $promptTemplate);
             $response = $this->llmClientManager->complete($provider, $request, $usageContext);
             $goals = $this->parseGoals($response->content);
-
-            $this->recordCall(
-                $trainingSession,
-                $provider,
-                LlmCall::STATUS_SUCCEEDED,
-                $startedAt,
-                $response->inputTokens,
-                $response->outputTokens,
-            );
 
             return new TrainingGoalsResult(
                 $goals,
@@ -61,12 +61,10 @@ class LlmTrainingConversationGenerator
                 $request->promptVersion,
             );
         } catch (Throwable $exception) {
-            $this->recordCall(
-                $trainingSession,
-                $provider,
-                LlmCall::STATUS_FAILED,
-                $startedAt,
-                exception: $exception,
+            $this->llmClientManager->fallback(
+                $usageContext,
+                LlmUsageLedger::FALLBACK_LOCAL,
+                $exception::class,
             );
             $this->logFallback($trainingSession, $provider, 'goals', $exception);
 
@@ -80,27 +78,28 @@ class LlmTrainingConversationGenerator
         ?PromptTemplate $promptTemplate = null,
         ?LlmUsageContext $usageContext = null,
     ): TrainingRoundResult {
+        $usageContext ??= $this->usageContext(
+            $trainingSession,
+            LlmOperation::TrainingRound,
+            $round->id,
+            $round->id,
+        );
         $provider = $this->activeProvider();
 
         if ($provider === null) {
+            $this->llmClientManager->fallback(
+                $usageContext,
+                LlmUsageLedger::FALLBACK_LOCAL,
+                'no_active_provider',
+            );
+
             return $this->fallbackGenerator->round($trainingSession, $round, $promptTemplate?->version);
         }
-
-        $startedAt = hrtime(true);
 
         try {
             $request = $this->promptBuilder->round($trainingSession, $round, $promptTemplate);
             $response = $this->llmClientManager->complete($provider, $request, $usageContext);
             $parsed = $this->parseRound($response->content);
-
-            $this->recordCall(
-                $trainingSession,
-                $provider,
-                LlmCall::STATUS_SUCCEEDED,
-                $startedAt,
-                $response->inputTokens,
-                $response->outputTokens,
-            );
 
             return new TrainingRoundResult(
                 $parsed['roleplay_response'],
@@ -110,12 +109,10 @@ class LlmTrainingConversationGenerator
                 $request->promptVersion,
             );
         } catch (Throwable $exception) {
-            $this->recordCall(
-                $trainingSession,
-                $provider,
-                LlmCall::STATUS_FAILED,
-                $startedAt,
-                exception: $exception,
+            $this->llmClientManager->fallback(
+                $usageContext,
+                LlmUsageLedger::FALLBACK_LOCAL,
+                $exception::class,
             );
             $this->logFallback($trainingSession, $provider, 'round', $exception);
 
@@ -128,27 +125,27 @@ class LlmTrainingConversationGenerator
         ?PromptTemplate $promptTemplate = null,
         ?LlmUsageContext $usageContext = null,
     ): TrainingReportResult {
+        $usageContext ??= $this->usageContext(
+            $trainingSession,
+            LlmOperation::TrainingReport,
+            $trainingSession->id,
+        );
         $provider = $this->activeProvider();
 
         if ($provider === null) {
+            $this->llmClientManager->fallback(
+                $usageContext,
+                LlmUsageLedger::FALLBACK_LOCAL,
+                'no_active_provider',
+            );
+
             return $this->fallbackGenerator->report($trainingSession, $promptTemplate?->version);
         }
-
-        $startedAt = hrtime(true);
 
         try {
             $request = $this->promptBuilder->report($trainingSession, $promptTemplate);
             $response = $this->llmClientManager->complete($provider, $request, $usageContext);
             $report = $this->parseReport($response->content);
-
-            $this->recordCall(
-                $trainingSession,
-                $provider,
-                LlmCall::STATUS_SUCCEEDED,
-                $startedAt,
-                $response->inputTokens,
-                $response->outputTokens,
-            );
 
             return new TrainingReportResult(
                 $report,
@@ -157,12 +154,10 @@ class LlmTrainingConversationGenerator
                 $request->promptVersion,
             );
         } catch (Throwable $exception) {
-            $this->recordCall(
-                $trainingSession,
-                $provider,
-                LlmCall::STATUS_FAILED,
-                $startedAt,
-                exception: $exception,
+            $this->llmClientManager->fallback(
+                $usageContext,
+                LlmUsageLedger::FALLBACK_LOCAL,
+                $exception::class,
             );
             $this->logFallback($trainingSession, $provider, 'report', $exception);
 
@@ -181,36 +176,19 @@ class LlmTrainingConversationGenerator
             ->first();
     }
 
-    private function recordCall(
+    private function usageContext(
         TrainingSession $trainingSession,
-        LlmProvider $provider,
-        string $status,
-        int $startedAt,
-        ?int $inputTokens = null,
-        ?int $outputTokens = null,
-        ?Throwable $exception = null,
-    ): void {
-        try {
-            LlmCall::query()->create([
-                'training_session_id' => $trainingSession->id,
-                'llm_provider_id' => $provider->id,
-                'provider' => $provider->provider,
-                'model' => (string) $provider->default_model,
-                'status' => $status,
-                'duration_ms' => (int) round((hrtime(true) - $startedAt) / 1_000_000),
-                'input_tokens' => $inputTokens,
-                'output_tokens' => $outputTokens,
-                'error_type' => $exception !== null ? $exception::class : null,
-                'http_status' => $exception instanceof LlmRequestFailedException
-                    ? $exception->status
-                    : null,
-            ]);
-        } catch (Throwable $loggingException) {
-            Log::warning('Unable to record training conversation LLM metadata.', [
-                'training_session_id' => $trainingSession->id,
-                'exception' => $loggingException::class,
-            ]);
-        }
+        LlmOperation $operation,
+        string $resourceId,
+        ?string $trainingRoundId = null,
+    ): LlmUsageContext {
+        return new LlmUsageContext(
+            userId: $trainingSession->user_id,
+            trainingSessionId: $trainingSession->id,
+            trainingRoundId: $trainingRoundId,
+            operation: $operation->value,
+            reservationKey: "{$operation->value}:{$resourceId}",
+        );
     }
 
     private function logFallback(

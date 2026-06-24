@@ -62,6 +62,7 @@ class GenerateTrainingReport implements ShouldBeUnique, ShouldQueue
                 $trainingSession,
                 LlmOperation::TrainingReport,
                 $trainingSession->id,
+                attempt: $this->attempts(),
             ),
         );
 
