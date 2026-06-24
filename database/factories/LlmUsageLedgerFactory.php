@@ -28,6 +28,12 @@ class LlmUsageLedgerFactory extends Factory
             'input_tokens' => 60,
             'output_tokens' => 40,
             'charged_tokens' => 100,
+            'duration_ms' => 1200,
+            'attempt' => 1,
+            'pricing_currency' => 'USD',
+            'input_token_price_per_million' => 1.250000,
+            'output_token_price_per_million' => 5.000000,
+            'estimated_cost' => 0.000275,
         ];
     }
 }

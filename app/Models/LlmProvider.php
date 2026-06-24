@@ -21,6 +21,9 @@ use Illuminate\Support\Str;
  * @property int $priority
  * @property int $requests_per_minute
  * @property int $max_concurrent_requests
+ * @property string|null $input_token_price_per_million
+ * @property string|null $output_token_price_per_million
+ * @property string $pricing_currency
  * @property array<string, mixed>|null $options
  */
 class LlmProvider extends Model
@@ -74,6 +77,9 @@ class LlmProvider extends Model
         'priority',
         'requests_per_minute',
         'max_concurrent_requests',
+        'input_token_price_per_million',
+        'output_token_price_per_million',
+        'pricing_currency',
         'options',
     ];
 
@@ -91,6 +97,8 @@ class LlmProvider extends Model
             'priority' => 'integer',
             'requests_per_minute' => 'integer',
             'max_concurrent_requests' => 'integer',
+            'input_token_price_per_million' => 'decimal:6',
+            'output_token_price_per_million' => 'decimal:6',
             'options' => 'array',
         ];
     }
