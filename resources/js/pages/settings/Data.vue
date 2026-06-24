@@ -2,7 +2,7 @@
 import { Form, Head, Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
-import { edit, export as exportData } from '@/routes/data';
+import { download, edit } from '@/routes/data';
 import { destroy } from '@/routes/data/training';
 
 defineProps<{
@@ -50,7 +50,7 @@ defineOptions({
 
             <div class="flex flex-col gap-3 sm:flex-row">
                 <Button as-child variant="outline">
-                    <Link :href="exportData()" target="_blank">
+                    <Link :href="download()" target="_blank">
                         Download JSON
                     </Link>
                 </Button>

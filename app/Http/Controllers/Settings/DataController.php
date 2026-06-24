@@ -26,7 +26,7 @@ class DataController extends Controller
         ]);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function download(Request $request): StreamedResponse
     {
         $user = $request->user();
         $exportedAt = now();

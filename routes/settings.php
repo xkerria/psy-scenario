@@ -25,9 +25,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 
     Route::get('settings/data', [DataController::class, 'edit'])->name('data.edit');
-    Route::get('settings/data/export', [DataController::class, 'export'])
+    Route::get('settings/data/export', [DataController::class, 'download'])
         ->middleware('throttle:6,1')
-        ->name('data.export');
+        ->name('data.download');
     Route::delete('settings/data/training', [DataController::class, 'destroyTraining'])
         ->middleware('throttle:6,1')
         ->name('data.training.destroy');

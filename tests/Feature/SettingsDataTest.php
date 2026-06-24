@@ -78,7 +78,7 @@ test('learner can export owned training data as json', function () {
     ]);
 
     $response = $this->actingAs($user)
-        ->get(route('data.export'))
+        ->get(route('data.download'))
         ->assertOk()
         ->assertDownload('psy-scenario-training-data.json');
 
