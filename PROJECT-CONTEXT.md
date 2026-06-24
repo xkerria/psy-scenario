@@ -373,7 +373,7 @@ sail artisan user:grant-admin user@example.com --revoke
 - `2026_06_24_104653_add_consent_versions_to_users_table.php`
 - `2026_06_24_105311_add_training_review_permission_to_users_table.php`
 
-截至 2026-06-22 的迁移已在 Sail MySQL 执行。本分支新增迁移已通过 SQLite 测试数据库验证，尚未单独在本地 Sail MySQL 执行。
+本分支新增同意版本和训练内容审查权限迁移已在本地 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
