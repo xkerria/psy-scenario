@@ -5,6 +5,7 @@ use App\Data\Llm\LlmUsageContext;
 use App\Exceptions\LlmBudgetExceededException;
 use App\Exceptions\LlmRealRequestsDisabledException;
 use App\Exceptions\LlmRequestFailedException;
+use App\Models\LlmBudgetAlert;
 use App\Models\LlmProvider;
 use App\Models\LlmUsageLedger;
 use App\Models\TrainingSetting;
@@ -87,6 +88,41 @@ test('failed llm manager calls record error diagnostics', function () {
         ->and($ledger->error_type)->toBe(LlmRequestFailedException::class)
         ->and($ledger->http_status)->toBe(503)
         ->and($ledger->duration_ms)->not->toBeNull();
+});
+
+test('budget guard records threshold alerts when site usage crosses a budget level', function () {
+    $provider = createBudgetTestProvider();
+    TrainingSetting::current()->update([
+        'site_daily_token_budget' => 100,
+        'site_monthly_token_budget' => 10000,
+    ]);
+    LlmUsageLedger::factory()->create([
+        'charged_tokens' => 49,
+    ]);
+    Http::fake([
+        'https://api.example.com/chat/completions' => Http::response([
+            'choices' => [
+                ['message' => ['content' => '测试回复']],
+            ],
+            'usage' => [
+                'prompt_tokens' => 1,
+                'completion_tokens' => 1,
+            ],
+        ]),
+    ]);
+
+    app(LlmClientManager::class)->complete($provider, new LlmChatRequest(
+        systemPrompt: '系统',
+        userPrompt: '用户',
+        maxTokens: 1,
+    ));
+
+    $alert = LlmBudgetAlert::query()->sole();
+
+    expect($alert->scope)->toBe(LlmBudgetAlert::SCOPE_DAILY)
+        ->and($alert->threshold_percent)->toBe(50)
+        ->and($alert->budget_tokens)->toBe(100)
+        ->and($alert->used_tokens)->toBeGreaterThanOrEqual(50);
 });
 
 test('global monthly token budget stops requests before contacting the provider', function () {

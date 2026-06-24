@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\Cache;
 
 class LlmBudgetGuard
 {
+    public function __construct(
+        private readonly LlmBudgetAlertRecorder $budgetAlertRecorder,
+    ) {}
+
     public function reserve(
         LlmProvider $provider,
         LlmChatRequest $request,
@@ -72,6 +76,7 @@ class LlmBudgetGuard
                     'status' => $status,
                     ...$this->pricingSnapshot($provider),
                 ])->save();
+                $this->budgetAlertRecorder->recordReachedThresholds();
 
                 return $existingReservation;
             }
@@ -106,7 +111,7 @@ class LlmBudgetGuard
                 );
             }
 
-            return LlmUsageLedger::query()->create([
+            $ledger = LlmUsageLedger::query()->create([
                 'llm_provider_id' => $provider->id,
                 'user_id' => $context->userId,
                 'training_session_id' => $context->trainingSessionId,
@@ -125,6 +130,9 @@ class LlmBudgetGuard
                 'estimated_cost' => $this->estimatedCost($provider, null, null, $estimatedTokens),
                 ...$this->pricingSnapshot($provider),
             ]);
+            $this->budgetAlertRecorder->recordReachedThresholds();
+
+            return $ledger;
         });
     }
 
@@ -149,6 +157,7 @@ class LlmBudgetGuard
                 $actualTokens > 0 ? $actualTokens : $ledger->estimated_tokens,
             ),
         ])->save();
+        $this->budgetAlertRecorder->recordReachedThresholds();
     }
 
     public function fail(LlmUsageLedger $ledger, ?int $durationMs = null, ?\Throwable $exception = null): void
@@ -161,6 +170,7 @@ class LlmBudgetGuard
                 ? $exception->status
                 : null,
         ])->save();
+        $this->budgetAlertRecorder->recordReachedThresholds();
     }
 
     public function fallback(
@@ -180,6 +190,7 @@ class LlmBudgetGuard
                 'fallback_reason' => $reason,
                 'updated_at' => now(),
             ]);
+        $this->budgetAlertRecorder->recordReachedThresholds();
     }
 
     public function release(LlmUsageLedger $ledger): void
