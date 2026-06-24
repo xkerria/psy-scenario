@@ -107,7 +107,7 @@ class TrainingSessionController extends Controller
             'user:id,name,email',
             'latestLlmCall',
             'rounds',
-            'llmCalls' => fn ($query) => $query->latest()->limit(20),
+            'llmUsageLedgers' => fn ($query) => $query->latest()->limit(20),
         ]);
 
         return Inertia::render('admin/training-sessions/Show', [
@@ -182,16 +182,21 @@ class TrainingSessionController extends Controller
                 'model' => $round->feedback_model,
                 'generated_at' => $round->generated_at?->toISOString(),
             ])->values(),
-            'llm_calls' => $session->llmCalls->map(fn ($call): array => [
+            'llm_calls' => $session->llmUsageLedgers->map(fn ($call): array => [
                 'id' => $call->id,
+                'operation' => $call->operation,
                 'provider' => $call->provider,
                 'model' => $call->model,
                 'status' => $call->status,
                 'duration_ms' => $call->duration_ms,
                 'input_tokens' => $call->input_tokens,
                 'output_tokens' => $call->output_tokens,
+                'charged_tokens' => $call->charged_tokens,
+                'estimated_cost' => $call->estimated_cost,
+                'attempt' => $call->attempt,
                 'error_type' => $call->error_type,
                 'http_status' => $call->http_status,
+                'fallback_type' => $call->fallback_type,
                 'created_at' => $call->created_at?->toISOString(),
             ])->values(),
         ];

@@ -27,4 +27,16 @@ enum LlmOperation: string
             self::SafetyKeywords => 4000,
         };
     }
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::TrainingGoals => '训练目标',
+            self::TrainingSafety => '安全分类',
+            self::TrainingRound => '训练轮次',
+            self::TrainingReport => '最终报告',
+            self::PromptEvaluation => 'Prompt 评估',
+            self::SafetyKeywords => '安全关键词',
+        };
+    }
 }

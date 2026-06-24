@@ -61,6 +61,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * @return HasMany<LlmUsageLedger, $this>
+     */
+    public function llmUsageLedgers(): HasMany
+    {
+        return $this->hasMany(LlmUsageLedger::class);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function invitedBy(): BelongsTo

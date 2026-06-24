@@ -2,6 +2,7 @@
 
 use App\Actions\Admin\RecordAdminAudit;
 use App\Http\Middleware\AuditAdminRequest;
+use App\Http\Requests\Admin\IndexLlmUsageRequest;
 use App\Http\Requests\Admin\IndexPromptEvaluationRequest;
 use App\Http\Requests\Admin\IndexPromptTemplateRequest;
 use App\Http\Requests\Admin\IndexTrainingSessionRequest;
@@ -54,6 +55,7 @@ test('verified non administrators cannot access backend routes', function (strin
     'prompt evaluations' => 'admin.prompt-evaluations.index',
     'safety keywords' => 'admin.safety-keywords.index',
     'llm providers' => 'llm-providers.index',
+    'llm usage' => 'admin.llm-usage.index',
     'training settings' => 'training-settings.edit',
     'usage controls' => 'admin.usage-controls.edit',
     'queue monitor' => 'queue-monitor',
@@ -83,6 +85,7 @@ test('every application backend route uses the unified administrator middleware'
 
 test('all backend form requests share the administrator authorization strategy', function () {
     $requestClasses = [
+        IndexLlmUsageRequest::class,
         IndexPromptEvaluationRequest::class,
         IndexPromptTemplateRequest::class,
         IndexTrainingSessionRequest::class,
