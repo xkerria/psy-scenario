@@ -60,6 +60,7 @@ class GenerateTrainingGoals implements ShouldBeUnique, ShouldQueue
                 $trainingSession,
                 LlmOperation::TrainingGoals,
                 $trainingSession->id,
+                attempt: $this->attempts(),
             ),
         );
 

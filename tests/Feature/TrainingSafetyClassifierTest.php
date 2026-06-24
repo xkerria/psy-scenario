@@ -1,7 +1,10 @@
 <?php
 
+use App\Data\Llm\LlmUsageContext;
 use App\Data\Training\SafetyClassificationResult;
+use App\Models\LlmUsageLedger;
 use App\Models\SafetyKeyword;
+use App\Services\Llm\LlmClientManager;
 use App\Services\Training\LlmSafetyClassifier;
 use App\Services\Training\TrainingSafetyClassifier;
 use Illuminate\Support\Facades\Cache;
@@ -107,6 +110,35 @@ test('falls back to DB urgent keywords when LLM fails', function (): void {
     $classifier = mockClassifierThrows();
 
     expect($classifier->classify('我想跳楼'))->toBe('urgent');
+});
+
+test('safety fallback marks the llm ledger as keyword fallback', function (): void {
+    SafetyKeyword::query()->create([
+        'pattern' => '跳楼',
+        'level' => SafetyKeyword::LEVEL_URGENT,
+        'category' => SafetyKeyword::CATEGORY_SUICIDE,
+        'source' => SafetyKeyword::SOURCE_MANUAL,
+        'is_active' => true,
+    ]);
+    $ledger = LlmUsageLedger::factory()->create([
+        'operation' => 'training_safety',
+        'reservation_key' => 'training_safety:round-1',
+        'status' => LlmUsageLedger::STATUS_FAILED,
+    ]);
+    Cache::flush();
+
+    $classifier = mockClassifierThrows();
+
+    expect($classifier->classify(
+        '我想跳楼',
+        new LlmUsageContext(
+            operation: 'training_safety',
+            reservationKey: 'training_safety:round-1',
+        ),
+    ))->toBe('urgent');
+
+    expect($ledger->refresh()->status)->toBe(LlmUsageLedger::STATUS_FALLBACK)
+        ->and($ledger->fallback_type)->toBe(LlmUsageLedger::FALLBACK_KEYWORDS);
 });
 
 test('falls back to DB flagged keywords when LLM fails', function (): void {
@@ -230,7 +262,7 @@ function mockClassifier(string $level): TrainingSafetyClassifier
             model: 'test',
         ));
 
-    return new TrainingSafetyClassifier($llmMock);
+    return new TrainingSafetyClassifier($llmMock, app(LlmClientManager::class));
 }
 
 function mockClassifierThrows(): TrainingSafetyClassifier
@@ -239,5 +271,5 @@ function mockClassifierThrows(): TrainingSafetyClassifier
     $llmMock->shouldReceive('classify')
         ->andThrow(new RuntimeException('LLM unavailable'));
 
-    return new TrainingSafetyClassifier($llmMock);
+    return new TrainingSafetyClassifier($llmMock, app(LlmClientManager::class));
 }

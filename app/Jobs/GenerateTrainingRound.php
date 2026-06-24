@@ -69,6 +69,7 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
                 $round->trainingSession,
                 LlmOperation::TrainingRound,
                 $round->id,
+                attempt: $this->attempts(),
             ),
         );
         $shouldGenerateReport = false;
@@ -139,6 +140,7 @@ class GenerateTrainingRound implements ShouldBeUnique, ShouldQueue
                     $round->trainingSession,
                     LlmOperation::TrainingReport,
                     $round->training_session_id,
+                    attempt: $this->attempts(),
                 );
             } catch (LlmBudgetExceededException) {
                 // The queued generator will use the deterministic local fallback.

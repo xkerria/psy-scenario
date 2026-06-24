@@ -3,7 +3,9 @@
 namespace App\Services\Training;
 
 use App\Data\Llm\LlmUsageContext;
+use App\Models\LlmUsageLedger;
 use App\Models\SafetyKeyword;
+use App\Services\Llm\LlmClientManager;
 use Normalizer;
 use Throwable;
 
@@ -46,6 +48,7 @@ class TrainingSafetyClassifier
 
     public function __construct(
         private readonly LlmSafetyClassifier $llmClassifier,
+        private readonly LlmClientManager $llmClientManager,
     ) {}
 
     /**
@@ -73,17 +76,28 @@ class TrainingSafetyClassifier
             // LLM unavailable — fall through to keyword matching
         }
 
-        return $this->classifyLocally($text, normalized: true);
+        [$level, $fallbackType] = $this->classifyLocallyWithFallback($text, normalized: true);
+        $this->llmClientManager->fallback($usageContext, $fallbackType, 'llm_safety_unavailable');
+
+        return $level;
     }
 
     public function classifyLocally(string $text, bool $normalized = false): string
+    {
+        return $this->classifyLocallyWithFallback($text, $normalized)[0];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function classifyLocallyWithFallback(string $text, bool $normalized = false): array
     {
         if (! $normalized) {
             $text = $this->normalize($text);
         }
 
         if ($text === '') {
-            return self::LEVEL_NORMAL;
+            return [self::LEVEL_NORMAL, LlmUsageLedger::FALLBACK_KEYWORDS];
         }
 
         // 2. DB keyword matching
@@ -92,13 +106,13 @@ class TrainingSafetyClassifier
 
             foreach ($patterns[SafetyKeyword::LEVEL_URGENT] as $pattern) {
                 if (str_contains($text, $pattern)) {
-                    return self::LEVEL_URGENT;
+                    return [self::LEVEL_URGENT, LlmUsageLedger::FALLBACK_KEYWORDS];
                 }
             }
 
             foreach ($patterns[SafetyKeyword::LEVEL_FLAGGED] as $pattern) {
                 if (str_contains($text, $pattern)) {
-                    return self::LEVEL_FLAGGED;
+                    return [self::LEVEL_FLAGGED, LlmUsageLedger::FALLBACK_KEYWORDS];
                 }
             }
         } catch (Throwable) {
@@ -108,17 +122,17 @@ class TrainingSafetyClassifier
         // 3. Hardcoded patterns (last resort)
         foreach (self::URGENT_PATTERNS as $pattern) {
             if (str_contains($text, $pattern)) {
-                return self::LEVEL_URGENT;
+                return [self::LEVEL_URGENT, LlmUsageLedger::FALLBACK_HARDCODED];
             }
         }
 
         foreach (self::FLAGGED_PATTERNS as $pattern) {
             if (str_contains($text, $pattern)) {
-                return self::LEVEL_FLAGGED;
+                return [self::LEVEL_FLAGGED, LlmUsageLedger::FALLBACK_HARDCODED];
             }
         }
 
-        return self::LEVEL_NORMAL;
+        return [self::LEVEL_NORMAL, LlmUsageLedger::FALLBACK_HARDCODED];
     }
 
     /**

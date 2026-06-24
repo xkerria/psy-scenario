@@ -60,6 +60,7 @@ class ClassifyTrainingRoundSafety implements ShouldBeUnique, ShouldQueue
                     $round->trainingSession,
                     LlmOperation::TrainingSafety,
                     $round->id,
+                    attempt: $this->attempts(),
                 ),
             );
 
@@ -119,6 +120,7 @@ class ClassifyTrainingRoundSafety implements ShouldBeUnique, ShouldQueue
                         $trainingSession,
                         LlmOperation::TrainingRound,
                         $lockedRound->id,
+                        attempt: $this->attempts(),
                     );
                 } catch (LlmBudgetExceededException) {
                     // The queued generator will use the deterministic local fallback.

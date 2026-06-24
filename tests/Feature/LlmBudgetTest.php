@@ -4,6 +4,7 @@ use App\Data\Llm\LlmChatRequest;
 use App\Data\Llm\LlmUsageContext;
 use App\Exceptions\LlmBudgetExceededException;
 use App\Exceptions\LlmRealRequestsDisabledException;
+use App\Exceptions\LlmRequestFailedException;
 use App\Models\LlmProvider;
 use App\Models\LlmUsageLedger;
 use App\Models\TrainingSetting;
@@ -25,6 +26,9 @@ function createBudgetTestProvider(): LlmProvider
         'is_default' => true,
         'is_custom' => true,
         'priority' => 1,
+        'input_token_price_per_million' => 2.000000,
+        'output_token_price_per_million' => 8.000000,
+        'pricing_currency' => 'USD',
     ]);
 }
 
@@ -56,7 +60,33 @@ test('all llm manager calls are written to the global token ledger', function ()
         ->and($ledger->input_tokens)->toBe(120)
         ->and($ledger->output_tokens)->toBe(30)
         ->and($ledger->charged_tokens)->toBe(150)
-        ->and($ledger->prompt_version)->toBe('budget-test-v1');
+        ->and($ledger->prompt_version)->toBe('budget-test-v1')
+        ->and($ledger->llm_provider_id)->toBe($provider->id)
+        ->and($ledger->duration_ms)->not->toBeNull()
+        ->and($ledger->input_token_price_per_million)->toBe('2.000000')
+        ->and($ledger->output_token_price_per_million)->toBe('8.000000')
+        ->and($ledger->estimated_cost)->toBe('0.000480');
+});
+
+test('failed llm manager calls record error diagnostics', function () {
+    $provider = createBudgetTestProvider();
+    Http::fake([
+        'https://api.example.com/chat/completions' => Http::response([
+            'error' => ['message' => 'upstream unavailable'],
+        ], 503),
+    ]);
+
+    expect(fn () => app(LlmClientManager::class)->complete(
+        $provider,
+        new LlmChatRequest('系统提示', '用户提示', 20),
+    ))->toThrow(LlmRequestFailedException::class);
+
+    $ledger = LlmUsageLedger::query()->sole();
+
+    expect($ledger->status)->toBe(LlmUsageLedger::STATUS_FAILED)
+        ->and($ledger->error_type)->toBe(LlmRequestFailedException::class)
+        ->and($ledger->http_status)->toBe(503)
+        ->and($ledger->duration_ms)->not->toBeNull();
 });
 
 test('global monthly token budget stops requests before contacting the provider', function () {

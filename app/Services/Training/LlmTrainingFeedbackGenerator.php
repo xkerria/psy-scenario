@@ -3,10 +3,11 @@
 namespace App\Services\Training;
 
 use App\Contracts\TrainingFeedbackGenerator;
+use App\Data\Llm\LlmUsageContext;
 use App\Data\Training\TrainingFeedbackResult;
-use App\Exceptions\LlmRequestFailedException;
-use App\Models\LlmCall;
+use App\LlmOperation;
 use App\Models\LlmProvider;
+use App\Models\LlmUsageLedger;
 use App\Models\TrainingSession;
 use App\Services\Llm\LlmClientManager;
 use Illuminate\Support\Facades\Log;
@@ -26,26 +27,27 @@ class LlmTrainingFeedbackGenerator implements TrainingFeedbackGenerator
     public function generate(TrainingSession $trainingSession): TrainingFeedbackResult
     {
         $provider = $this->activeProvider();
+        $usageContext = new LlmUsageContext(
+            userId: $trainingSession->user_id,
+            trainingSessionId: $trainingSession->id,
+            operation: LlmOperation::TrainingRound->value,
+            reservationKey: 'legacy_training_feedback:'.$trainingSession->id,
+        );
 
         if ($provider === null) {
+            $this->llmClientManager->fallback(
+                $usageContext,
+                LlmUsageLedger::FALLBACK_LOCAL,
+                'no_active_provider',
+            );
+
             return $this->fallbackGenerator->generate($trainingSession);
         }
 
-        $startedAt = hrtime(true);
-
         try {
             $request = $this->promptBuilder->build($trainingSession);
-            $response = $this->llmClientManager->complete($provider, $request);
+            $response = $this->llmClientManager->complete($provider, $request, $usageContext);
             $feedback = $this->parseFeedback($response->content);
-
-            $this->recordCall(
-                trainingSession: $trainingSession,
-                provider: $provider,
-                status: LlmCall::STATUS_SUCCEEDED,
-                startedAt: $startedAt,
-                inputTokens: $response->inputTokens,
-                outputTokens: $response->outputTokens,
-            );
 
             return new TrainingFeedbackResult(
                 feedback: $feedback,
@@ -54,12 +56,10 @@ class LlmTrainingFeedbackGenerator implements TrainingFeedbackGenerator
                 promptVersion: TrainingFeedbackPromptBuilder::VERSION,
             );
         } catch (Throwable $exception) {
-            $this->recordCall(
-                trainingSession: $trainingSession,
-                provider: $provider,
-                status: LlmCall::STATUS_FAILED,
-                startedAt: $startedAt,
-                exception: $exception,
+            $this->llmClientManager->fallback(
+                $usageContext,
+                LlmUsageLedger::FALLBACK_LOCAL,
+                $exception::class,
             );
 
             Log::warning('LLM training feedback failed; using rule-based fallback.', [
@@ -94,38 +94,6 @@ class LlmTrainingFeedbackGenerator implements TrainingFeedbackGenerator
             ->whereNotNull('base_url')
             ->whereNotNull('default_model')
             ->first();
-    }
-
-    private function recordCall(
-        TrainingSession $trainingSession,
-        LlmProvider $provider,
-        string $status,
-        int $startedAt,
-        ?int $inputTokens = null,
-        ?int $outputTokens = null,
-        ?Throwable $exception = null,
-    ): void {
-        try {
-            LlmCall::query()->create([
-                'training_session_id' => $trainingSession->id,
-                'llm_provider_id' => $provider->id,
-                'provider' => $provider->provider,
-                'model' => (string) $provider->default_model,
-                'status' => $status,
-                'duration_ms' => (int) round((hrtime(true) - $startedAt) / 1_000_000),
-                'input_tokens' => $inputTokens,
-                'output_tokens' => $outputTokens,
-                'error_type' => $exception !== null ? $exception::class : null,
-                'http_status' => $exception instanceof LlmRequestFailedException
-                    ? $exception->status
-                    : null,
-            ]);
-        } catch (Throwable $loggingException) {
-            Log::warning('Unable to record LLM call metadata.', [
-                'training_session_id' => $trainingSession->id,
-                'exception' => $loggingException::class,
-            ]);
-        }
     }
 
     /**
