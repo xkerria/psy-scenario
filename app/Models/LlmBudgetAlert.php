@@ -7,7 +7,18 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property string $id
+ * @property string $scope
+ * @property Carbon $period_start
+ * @property int $threshold_percent
+ * @property int $budget_tokens
+ * @property int $used_tokens
+ * @property string $estimated_cost
+ * @property Carbon|null $triggered_at
+ */
 #[Fillable([
     'scope',
     'period_start',

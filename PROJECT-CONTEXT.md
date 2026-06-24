@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
-最后更新：2026-06-22
-当前分支：`feature/quota-budget-controls`
+最后更新：2026-06-24
+当前分支：`feature/llm-diagnostics-analytics`
 
 ## 文档职责
 
@@ -84,9 +84,13 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 - 后台可管理提供商、模型和默认提供商。
 - 已保存配置可执行限流的连接测试。
 - 生成失败或结构化输出无效时使用确定性本地生成器兜底。
-- `llm_usage_ledgers` 在任务入队前预留估算 Token，并记录用户、训练会话、操作类型、脱敏 IP 和幂等预留键；完成后按实际用量修正。
+- `llm_usage_ledgers` 是生产 LLM 调用的统一诊断与预算事实表。任务入队前预留估算 Token，并记录用户、训练会话、训练轮次、操作类型、脱敏 IP、幂等预留键、Provider、模型、Prompt 版本、耗时、错误类型、HTTP 状态、重试次数、兜底类型、模型价格快照和估算金额；完成后按实际用量修正。
+- 安全分类也纳入统一台账：LLM 分类成功、失败后 DB 关键词兜底、硬编码兜底均可区分。
+- 调用状态区分 `reserved`、`succeeded`、`failed`、`retrying`、`fallback`、`released`。
+- `llm_budget_alerts` 记录全站日/月预算达到 50%、80%、100% 的阈值告警，按周期和阈值去重。
 - 用户日/月额度和全站日/月预算均在真实 LLM 请求前检查。后台可在 `/admin/usage-controls` 一键停止真实 LLM 并释放尚未执行的预留。
-- 每个 Provider 可独立配置每分钟请求数和最大并发数。
+- 每个 Provider 可独立配置每分钟请求数、最大并发数和输入/输出 Token 单价。
+- 后台 `/admin/llm-usage` 可按日期、用户、模型和功能汇总 LLM 用量、估算金额、失败、重试、兜底和预算告警；训练会话详情页的 LLM 调用记录已改用统一 ledger 数据源。
 
 ### Prompt 模板与版本工作流
 
@@ -177,6 +181,7 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - Prompt 模板
 - Prompt 评估
 - Horizon 队列监控
+- LLM 用量分析
 
 公开注册已开放，但不会授予管理员权限。后台统一使用 `User::isAdministrator()` 与 `access-admin` Gate；所有后台路由同时经过 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。Horizon 的 `viewHorizon` Gate 委托相同能力。
 
@@ -210,12 +215,16 @@ sail artisan user:grant-admin user@example.com --revoke
 - `app/Services/Training/TrainingUsageSummary.php`
 - `app/Services/Training/TrainingLlmUsageManager.php`
 - `app/Services/Llm/LlmBudgetGuard.php`
+- `app/Services/Llm/LlmBudgetAlertRecorder.php`
 - `app/Services/Llm/LlmUsageReservationManager.php`
+- `app/Models/LlmBudgetAlert.php`
 - `app/Jobs/Middleware/ProviderConcurrencyLimited.php`
 - `resources/js/pages/training/Index.vue`
 - `resources/js/pages/training/Sessions.vue`
 - `resources/js/pages/training/Show.vue`
 - `resources/js/pages/admin/usage-controls/Edit.vue`
+- `app/Http/Controllers/Admin/LlmUsageController.php`
+- `resources/js/pages/admin/llm-usage/Index.vue`
 
 ### Prompt 工程化
 
@@ -338,18 +347,22 @@ sail artisan user:grant-admin user@example.com --revoke
 - `2026_06_22_091042_add_quota_controls_to_training_settings_table.php`
 - `2026_06_22_091043_add_attribution_to_llm_usage_ledgers_table.php`
 - `2026_06_22_091047_add_rate_limits_to_llm_providers_table.php`
+- `2026_06_24_022415_add_diagnostics_to_llm_usage_ledgers_table.php`
+- `2026_06_24_022415_add_pricing_to_llm_providers_table.php`
+- `2026_06_24_022415_create_llm_budget_alerts_table.php`
 
-迁移已在 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
+截至 2026-06-22 的迁移已在 Sail MySQL 执行。本分支新增迁移已通过 SQLite 测试数据库验证，尚未单独在本地 Sail MySQL 执行。
 
 ## 最新验证结果
 
-- Pest：241 通过，4 跳过，1249 断言
+- Pest：247 通过，4 跳过，1333 断言
 - Larastan：0 错误
 - Laravel Pint：通过
 - 全量 Vue/TypeScript 类型检查、ESLint 通过
 - `git diff --check`：通过
-- Wayfinder 已在 Sail 内重新生成，包含配额与预算后台路由
+- Wayfinder 已在 Sail 内重新生成，包含 LLM 用量后台路由
 - Sail 前端生产构建通过；保留已知 Rolldown `INVALID_ANNOTATION` 警告
+- Vite 生产构建跳过 Wayfinder 插件自动生成；路由变更后继续按规则显式运行 `sail artisan wayfinder:generate --with-form --no-interaction`。
 
 配额设置、用量归属和 Provider 限流迁移已在本地 Sail MySQL 执行。
 
@@ -364,7 +377,6 @@ sail artisan user:grant-admin user@example.com --revoke
 - `safety_keywords` 词典当前通过命令和后台手动管理，后续可接入自动学习闭环（LLM 分类时自动建议新词）。
 - 配置生产环境 Horizon 进程监控和告警。
 - 审查并处理当前 Guzzle 安全公告。
-- 将当前基础 Token 预算卡片扩展为按提供商、模型和 Prompt 版本的 LLM 用量分析页面。
 - 添加过期训练会话、轮次、评估和 LLM 调用记录的保留清理。
 
 ## 新对话交接步骤

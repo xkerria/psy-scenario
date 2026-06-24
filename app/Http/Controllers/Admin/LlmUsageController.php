@@ -52,6 +52,10 @@ class LlmUsageController extends Controller
     /**
      * @param  array<string, string>  $filters
      */
+    /**
+     * @param  array<string, string>  $filters
+     * @return Builder<LlmUsageLedger>
+     */
     private function baseQuery(array $filters): Builder
     {
         return LlmUsageLedger::query()
@@ -89,7 +93,8 @@ class LlmUsageController extends Controller
      */
     private function daily(array $filters): array
     {
-        return $this->baseQuery($filters)
+        $rows = [];
+        $results = $this->baseQuery($filters)
             ->selectRaw('DATE(created_at) as date')
             ->selectRaw('COUNT(*) as calls')
             ->selectRaw('COALESCE(SUM(charged_tokens), 0) as tokens')
@@ -98,17 +103,20 @@ class LlmUsageController extends Controller
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as fallback', [LlmUsageLedger::STATUS_FALLBACK])
             ->groupBy('date')
             ->orderBy('date')
-            ->get()
-            ->map(fn (object $row): array => [
-                'date' => (string) $row->date,
-                'calls' => (int) $row->calls,
-                'tokens' => (int) $row->tokens,
-                'cost' => round((float) $row->cost, 6),
-                'failed' => (int) $row->failed,
-                'fallback' => (int) $row->fallback,
-            ])
-            ->values()
-            ->all();
+            ->get();
+
+        foreach ($results as $row) {
+            $rows[] = [
+                'date' => (string) data_get($row, 'date'),
+                'calls' => (int) data_get($row, 'calls', 0),
+                'tokens' => (int) data_get($row, 'tokens', 0),
+                'cost' => round((float) data_get($row, 'cost', 0), 6),
+                'failed' => (int) data_get($row, 'failed', 0),
+                'fallback' => (int) data_get($row, 'fallback', 0),
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -117,7 +125,8 @@ class LlmUsageController extends Controller
      */
     private function users(array $filters): array
     {
-        return $this->baseQuery($filters)
+        $rows = [];
+        $results = $this->baseQuery($filters)
             ->leftJoin('users', 'llm_usage_ledgers.user_id', '=', 'users.id')
             ->select('llm_usage_ledgers.user_id')
             ->selectRaw("COALESCE(users.name, '未归属') as name")
@@ -130,19 +139,22 @@ class LlmUsageController extends Controller
             ->groupBy('llm_usage_ledgers.user_id', 'users.name', 'users.email')
             ->orderByDesc('tokens')
             ->limit(10)
-            ->get()
-            ->map(fn (object $row): array => [
-                'user_id' => $row->user_id,
-                'name' => (string) $row->name,
-                'email' => $row->email,
-                'calls' => (int) $row->calls,
-                'tokens' => (int) $row->tokens,
-                'cost' => round((float) $row->cost, 6),
-                'failed' => (int) $row->failed,
-                'fallback' => (int) $row->fallback,
-            ])
-            ->values()
-            ->all();
+            ->get();
+
+        foreach ($results as $row) {
+            $rows[] = [
+                'user_id' => is_string(data_get($row, 'user_id')) ? data_get($row, 'user_id') : null,
+                'name' => (string) data_get($row, 'name'),
+                'email' => is_string(data_get($row, 'email')) ? data_get($row, 'email') : null,
+                'calls' => (int) data_get($row, 'calls', 0),
+                'tokens' => (int) data_get($row, 'tokens', 0),
+                'cost' => round((float) data_get($row, 'cost', 0), 6),
+                'failed' => (int) data_get($row, 'failed', 0),
+                'fallback' => (int) data_get($row, 'fallback', 0),
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -151,7 +163,8 @@ class LlmUsageController extends Controller
      */
     private function models(array $filters): array
     {
-        return $this->baseQuery($filters)
+        $rows = [];
+        $results = $this->baseQuery($filters)
             ->select(['provider', 'model'])
             ->selectRaw('COUNT(*) as calls')
             ->selectRaw('COALESCE(SUM(charged_tokens), 0) as tokens')
@@ -161,18 +174,21 @@ class LlmUsageController extends Controller
             ->groupBy('provider', 'model')
             ->orderByDesc('tokens')
             ->limit(10)
-            ->get()
-            ->map(fn (object $row): array => [
-                'provider' => (string) $row->provider,
-                'model' => (string) $row->model,
-                'calls' => (int) $row->calls,
-                'tokens' => (int) $row->tokens,
-                'cost' => round((float) $row->cost, 6),
-                'failed' => (int) $row->failed,
-                'fallback' => (int) $row->fallback,
-            ])
-            ->values()
-            ->all();
+            ->get();
+
+        foreach ($results as $row) {
+            $rows[] = [
+                'provider' => (string) data_get($row, 'provider'),
+                'model' => (string) data_get($row, 'model'),
+                'calls' => (int) data_get($row, 'calls', 0),
+                'tokens' => (int) data_get($row, 'tokens', 0),
+                'cost' => round((float) data_get($row, 'cost', 0), 6),
+                'failed' => (int) data_get($row, 'failed', 0),
+                'fallback' => (int) data_get($row, 'fallback', 0),
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -181,7 +197,8 @@ class LlmUsageController extends Controller
      */
     private function operations(array $filters): array
     {
-        return $this->baseQuery($filters)
+        $rows = [];
+        $results = $this->baseQuery($filters)
             ->select('operation')
             ->selectRaw('COUNT(*) as calls')
             ->selectRaw('COALESCE(SUM(charged_tokens), 0) as tokens')
@@ -190,18 +207,22 @@ class LlmUsageController extends Controller
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as fallback', [LlmUsageLedger::STATUS_FALLBACK])
             ->groupBy('operation')
             ->orderByDesc('tokens')
-            ->get()
-            ->map(fn (object $row): array => [
-                'operation' => (string) $row->operation,
-                'label' => $this->operationLabel((string) $row->operation),
-                'calls' => (int) $row->calls,
-                'tokens' => (int) $row->tokens,
-                'cost' => round((float) $row->cost, 6),
-                'failed' => (int) $row->failed,
-                'fallback' => (int) $row->fallback,
-            ])
-            ->values()
-            ->all();
+            ->get();
+
+        foreach ($results as $row) {
+            $operation = (string) data_get($row, 'operation');
+            $rows[] = [
+                'operation' => $operation,
+                'label' => $this->operationLabel($operation),
+                'calls' => (int) data_get($row, 'calls', 0),
+                'tokens' => (int) data_get($row, 'tokens', 0),
+                'cost' => round((float) data_get($row, 'cost', 0), 6),
+                'failed' => (int) data_get($row, 'failed', 0),
+                'fallback' => (int) data_get($row, 'fallback', 0),
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -209,11 +230,14 @@ class LlmUsageController extends Controller
      */
     private function alerts(): array
     {
-        return LlmBudgetAlert::query()
+        $rows = [];
+        $alerts = LlmBudgetAlert::query()
             ->latest('triggered_at')
             ->limit(10)
-            ->get()
-            ->map(fn (LlmBudgetAlert $alert): array => [
+            ->get();
+
+        foreach ($alerts as $alert) {
+            $rows[] = [
                 'scope' => $alert->scope,
                 'period_start' => $alert->period_start->toDateString(),
                 'threshold_percent' => $alert->threshold_percent,
@@ -221,9 +245,10 @@ class LlmUsageController extends Controller
                 'used_tokens' => $alert->used_tokens,
                 'estimated_cost' => $alert->estimated_cost,
                 'triggered_at' => $alert->triggered_at?->toISOString(),
-            ])
-            ->values()
-            ->all();
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -232,12 +257,15 @@ class LlmUsageController extends Controller
      */
     private function recentCalls(array $filters): array
     {
-        return $this->baseQuery($filters)
+        $rows = [];
+        $ledgers = $this->baseQuery($filters)
             ->with('user:id,name,email')
             ->latest()
             ->limit(25)
-            ->get()
-            ->map(fn (LlmUsageLedger $ledger): array => [
+            ->get();
+
+        foreach ($ledgers as $ledger) {
+            $rows[] = [
                 'id' => $ledger->id,
                 'user' => $ledger->user === null
                     ? null
@@ -261,9 +289,10 @@ class LlmUsageController extends Controller
                 'http_status' => $ledger->http_status,
                 'fallback_type' => $ledger->fallback_type,
                 'created_at' => $ledger->created_at?->toISOString(),
-            ])
-            ->values()
-            ->all();
+            ];
+        }
+
+        return $rows;
     }
 
     /**
