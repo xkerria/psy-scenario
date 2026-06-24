@@ -24,8 +24,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $invited_by_user_id
  * @property Carbon|null $invited_at
  * @property string $registration_source
+ * @property string|null $consent_version
  * @property string|null $terms_version
  * @property string|null $privacy_version
+ * @property string|null $ai_usage_version
  * @property Carbon|null $consented_at
  * @property string|null $utm_source
  * @property string|null $utm_medium

@@ -33,6 +33,7 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $this->passwordRules(),
             'terms_accepted' => ['accepted'],
             'privacy_accepted' => ['accepted'],
+            'ai_usage_accepted' => ['accepted'],
             'turnstile_token' => [
                 config('registration.turnstile.enabled') ? 'required' : 'nullable',
                 'string',
@@ -60,8 +61,10 @@ class CreateNewUser implements CreatesNewUsers
         $user->forceFill([
             'is_admin' => false,
             'registration_source' => 'public',
+            'consent_version' => config('registration.consent_version'),
             'terms_version' => config('registration.terms_version'),
             'privacy_version' => config('registration.privacy_version'),
+            'ai_usage_version' => config('registration.ai_usage_version'),
             'consented_at' => now(),
             'utm_source' => $acquisition['utm_source'] ?? null,
             'utm_medium' => $acquisition['utm_medium'] ?? null,
