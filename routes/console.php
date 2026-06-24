@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 Schedule::command('queue:prune-failed --hours=168')->daily()->withoutOverlapping();
+Schedule::command('training:prune-expired')->daily()->withoutOverlapping();
