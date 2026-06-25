@@ -1,8 +1,8 @@
 # 文档职责与项目交接
 
-| 文件 | 角色 | 类比 |
-|---|---|---|
-| `AGENTS.md` | **怎么做**：跨对话稳定生效的规则、约束和开发规范 | 交通法规 |
+| 文件                 | 角色                                                               | 类比     |
+| -------------------- | ------------------------------------------------------------------ | -------- |
+| `AGENTS.md`          | **怎么做**：跨对话稳定生效的规则、约束和开发规范                   | 交通法规 |
 | `PROJECT-CONTEXT.md` | **做了什么、当前在哪里、接下来做什么**：随工作演进的状态与交接摘要 | 行车日志 |
 
 - 本文件是项目规则的唯一权威来源。稳定规则不得复制到 `PROJECT-CONTEXT.md` 中形成第二份定义。
@@ -30,10 +30,10 @@
 
 - 做大模块计划时，按**需求/功能**将工作切分为多个提交，**不得按项目代码分层**（如"Models 层提交"、"Controllers 层提交"、"前端提交"等）。每个提交是一个完整的功能切片。
 - 每个提交必须满足以下四个条件，缺一不可：
-  1. **可测试**——能编写针对该功能切片的测试。
-  2. **测试通过**——运行测试不失败。
-  3. **不破坏项目**——不影响整个项目的正常构建和运行。
-  4. **可单独合入**——提交可以独立合入主分支，不依赖后续提交才能正常工作。
+    1. **可测试**——能编写针对该功能切片的测试。
+    2. **测试通过**——运行测试不失败。
+    3. **不破坏项目**——不影响整个项目的正常构建和运行。
+    4. **可单独合入**——提交可以独立合入主分支，不依赖后续提交才能正常工作。
 - 计划阶段必须明确每个提交的功能边界、涉及文件和验证方式，写入计划文件。
 
 ---
@@ -94,6 +94,26 @@
 - 安全关键词的 LLM 调用、模板解析、JSON 解析和持久化统一通过 `SafetyKeywordGenerator` 完成。命令、队列任务和 Prompt 评估器不得各自实现第二套生成路径。
 - `FakeTrainingFeedbackGenerator` 不再包含安全分类逻辑——安全分类统一由 `ClassifyTrainingRoundSafety` 队列任务完成，反馈生成时消息已通过安全审查。
 - 不要在 `FakeTrainingFeedbackGenerator` 或 `LlmTrainingFeedbackGenerator::parseFeedback()` 中实现第二套安全判断。`parseFeedback()` 的 `safety_level` 始终为 `'normal'`。
+
+## 安全审查与申诉
+
+- `ClassifyTrainingRoundSafety` 判定 `urgent` 时必须在同一事务中通过 `SafetyReview::firstOrCreate()` 创建 `pending_review` 状态的审查记录，`training_session_id` 唯一。不得在 Controller 或 Listener 中另行创建审查记录。
+- 安全审查有四个状态：`pending_review`（待审查）→ `in_review`（审查中）→ `resolved`（已解决）或 `escalated`（已升级）。
+- 审查状态变更（开始审查、更新备注、解决、升级、批准申诉、驳回申诉）必须写入 `admin_audit_logs`，对应路由审计映射在 `AuditAdminRequest` 中统一维护。
+- 学员申诉必须满足：会话属于当前用户、状态为 `safety_hold`、未重复申诉（`appealed_at` 为空）、申诉理由不少于 10 字。不满足任一条件立即拒绝。
+- 管理员批准申诉时必须：使用 `lockForUpdate()` 防止竞态、恢复训练会话状态为 `training` 并清空 `end_reason`/`feedback_error`、将 `safety_level` 降为 `flagged`、审查记录标记为 `resolved` + `appeal_approved`。驳回申诉必须要求填写审查备注。
+- 申诉操作使用独立的 `AppealSafetyHoldController`（学员端）和 `ResolveAppealController`（管理端），不得在 `SafetyReviewController` 或 `TrainingSessionController` 中混入申诉处理逻辑。
+- `SafetyReview::isAppealed()` 是判断是否已申诉的唯一入口，基于 `appealed_at !== null`。不得在 Controller 或前端直接判断 `appealed_at` 字段。
+- 恢复训练后会话进入正常 `training` 状态，学员可继续按原有流程进行角色扮演。会话的 `max_rounds` 使用创建时快照值，不受恢复操作影响。
+
+## 紧急联系方式与地区配置
+
+- 紧急联系方式按地区分组展示，分组定义由 `config/emergency.php` 的 `display_groups` 统一控制。前端按此顺序渲染，不得硬编码分组顺序。
+- 地区检测优先级：`emergency_region` Cookie → `EMERGENCY_DEFAULT_REGION` 环境变量（默认 `cn`）→ `config/emergency.default_region`。后续可接入 IP 地理位置，但不得修改此优先级顺序。
+- 地区配置数据以 `region_configs` 表为准，`code` 列对应 `emergency_contacts.region` 列。新增地区只需：在 `region_configs` 插入配置 → 实现 `EmergencyContactProvider` 接口 → 在 `AppServiceProvider` 绑定 → 插入对应 `emergency_contacts` 数据。不得在核心逻辑中按地区 `match`/`switch` 分支。
+- `EmergencyContactProvider` 是获取地区联系方式的统一接口。`EmergencyContactService` 通过构造函数注入 Provider，不得直接查询 `EmergencyContact` 模型。未来扩展其他国家/地区只需新增 Provider 实现并更新容器绑定。
+- `RegionConfigService` 是地区检测和查询的统一入口。Controller 不得直接查询 `RegionConfig` 模型或在请求中自行解析 Cookie。
+- `config/emergency.php` 是紧急联系功能的唯一配置入口。缓存 TTL、默认地区、展示分组均从此文件读取，不得在 Service 或 Controller 中硬编码这些值。
 
 ## LLM 隐私
 
@@ -170,29 +190,29 @@
 
 本应用是一个 Laravel 应用，以下是主要的 Laravel 生态包及版本。你需要精通所有这些包，并严格遵守对应的版本。
 
-| 包名 | 版本 |
-|------|------|
-| php | 8.5 |
-| laravel/framework | v13 |
-| inertiajs/inertia-laravel | v3 |
-| laravel/fortify | v1 |
-| laravel/horizon | v5 |
-| laravel/prompts | v0 |
-| laravel/wayfinder | v0 |
-| larastan/larastan | v3 |
-| laravel/boost | v2 |
-| laravel/mcp | v0 |
-| laravel/pail | v1 |
-| laravel/pint | v1 |
-| laravel/sail | v1 |
-| pestphp/pest | v4 |
-| phpunit/phpunit | v12 |
-| @inertiajs/vue3 | v3 |
-| tailwindcss | v4 |
-| vue | v3 |
-| @laravel/vite-plugin-wayfinder | v0 |
-| eslint | v9 |
-| prettier | v3 |
+| 包名                           | 版本 |
+| ------------------------------ | ---- |
+| php                            | 8.5  |
+| laravel/framework              | v13  |
+| inertiajs/inertia-laravel      | v3   |
+| laravel/fortify                | v1   |
+| laravel/horizon                | v5   |
+| laravel/prompts                | v0   |
+| laravel/wayfinder              | v0   |
+| larastan/larastan              | v3   |
+| laravel/boost                  | v2   |
+| laravel/mcp                    | v0   |
+| laravel/pail                   | v1   |
+| laravel/pint                   | v1   |
+| laravel/sail                   | v1   |
+| pestphp/pest                   | v4   |
+| phpunit/phpunit                | v12  |
+| @inertiajs/vue3                | v3   |
+| tailwindcss                    | v4   |
+| vue                            | v3   |
+| @laravel/vite-plugin-wayfinder | v0   |
+| eslint                         | v9   |
+| prettier                       | v3   |
 
 ## 技能激活
 
@@ -226,8 +246,12 @@
 # Laravel Boost 工具
 
 - Laravel Boost 是一个 MCP 服务器，提供专为本应用设计的工具。优先使用 Boost 工具而非手动替代方案（如 shell 命令或文件读取）。
-- 使用 `database-query` 执行只读 SQL 查询，而不是在 Tinker 中写原始 SQL。
 - 使用 `database-schema` 在编写迁移或模型之前检查表结构。
+- **在本项目 Sail 环境中，始终使用以下两种方式执行只读 SQL 查询**，禁止使用 `database-query` MCP 工具（会超时）：
+    ```bash
+    ./vendor/bin/sail mysql <<< "SELECT * FROM users LIMIT 5;"
+    echo "SELECT * FROM users LIMIT 5;" | ./vendor/bin/sail mysql
+    ```
 - 使用 `get-absolute-url` 获取项目 URL 的正确协议、域名和端口。向用户分享 URL 前务必使用此工具。
 - 使用 `browser-logs` 读取浏览器日志、错误和异常。仅近期日志有用，忽略旧条目。
 
@@ -255,7 +279,7 @@
 
 - 在应用上下文中执行 PHP 进行调试和测试。未经用户批准不要创建模型，优先使用带工厂的测试。优先使用已有的 Artisan 命令而非自定义 Tinker 代码。
 - 始终使用单引号防止 shell 展开：`php artisan tinker --execute 'Your::code();'`
-  - PHP 内部字符串使用双引号：`php artisan tinker --execute 'User::where("active", true)->count();'`
+    - PHP 内部字符串使用双引号：`php artisan tinker --execute 'User::where("active", true)->count();'`
 
 ---
 

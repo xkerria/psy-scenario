@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\LlmBudgetExceededException;
 use App\Jobs\Concerns\HasLlmProviderRateLimits;
 use App\LlmOperation;
+use App\Models\SafetyReview;
 use App\Models\TrainingRound;
 use App\Models\TrainingSession;
 use App\Services\Training\TrainingLlmUsageManager;
@@ -91,6 +92,11 @@ class ClassifyTrainingRoundSafety implements ShouldBeUnique, ShouldQueue
                     'end_reason' => TrainingSession::END_REASON_SAFETY_HOLD,
                     'feedback_error' => null,
                 ])->save();
+
+                SafetyReview::query()->firstOrCreate(
+                    ['training_session_id' => $trainingSession->id],
+                    ['status' => SafetyReview::STATUS_PENDING_REVIEW],
+                );
 
                 return;
             }

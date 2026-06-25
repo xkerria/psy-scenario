@@ -6,10 +6,13 @@ use App\Actions\Analytics\RecordProductEvent;
 use App\Actions\Training\RecoverStaleTrainingSession;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Training\StoreTrainingSessionRequest;
+use App\Models\SafetyReview;
 use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Models\TrainingSetting;
+use App\Services\EmergencyContactService;
+use App\Services\RegionConfigService;
 use App\Services\Training\TrainingUsageGuard;
 use App\Services\Training\TrainingUsageSummary;
 use App\Support\Training\DormitoryTrainingContent;
@@ -103,16 +106,38 @@ class TrainingSessionController extends Controller
         Request $request,
         TrainingSession $trainingSession,
         RecoverStaleTrainingSession $recoverStaleTrainingSession,
+        EmergencyContactService $emergencyContactService,
+        RegionConfigService $regionConfigService,
     ): Response {
         Gate::authorize('view', $trainingSession);
 
         $trainingSession = $recoverStaleTrainingSession($trainingSession);
         $trainingSession->load(['topic', 'scenario', 'rounds']);
 
-        return Inertia::render('training/Show', [
+        $props = [
             'trainingSession' => $this->serializeTrainingSession($trainingSession),
             'concerns' => DormitoryTrainingContent::concerns(),
-        ]);
+        ];
+
+        if ($trainingSession->status === TrainingSession::STATUS_SAFETY_HOLD) {
+            $region = $regionConfigService->detectRegion($request);
+            $props['emergency_contacts'] = $emergencyContactService->getByRegion($region);
+
+            $safetyReview = SafetyReview::query()
+                ->where('training_session_id', $trainingSession->id)
+                ->first();
+
+            if ($safetyReview !== null) {
+                $props['appeal'] = [
+                    'appealed' => $safetyReview->isAppealed(),
+                    'appeal_reason' => $safetyReview->appeal_reason,
+                    'status' => $safetyReview->status,
+                    'resolution' => $safetyReview->resolution,
+                ];
+            }
+        }
+
+        return Inertia::render('training/Show', $props);
     }
 
     private function visitorId(Request $request): string

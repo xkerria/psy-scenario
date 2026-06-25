@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
 最后更新：2026-06-25
-当前分支：`feature/domestic-risk-controls`
+当前分支：`feature/safety-hold-enhancement`
 
 ## 文档职责
 
@@ -288,6 +288,47 @@ sail artisan user:grant-admin user@example.com --revoke
 - `resources/js/pages/admin/safety-keywords/Index.vue`
 - `resources/js/pages/admin/safety-keywords/Edit.vue`
 
+### 紧急联系方式
+
+- `app/Models/EmergencyContact.php`
+- `app/Services/EmergencyContactService.php`
+- `app/Http/Controllers/Admin/EmergencyContactController.php`
+- `app/Http/Requests/Admin/StoreEmergencyContactRequest.php`
+- `app/Http/Requests/Admin/UpdateEmergencyContactRequest.php`
+- `database/seeders/EmergencyContactSeeder.php`
+- `resources/js/pages/admin/emergency-contacts/Index.vue`
+- `resources/js/pages/admin/emergency-contacts/Edit.vue`
+- `tests/Feature/EmergencyContactAdminTest.php`
+- `tests/Feature/EmergencyContactServiceTest.php`
+
+### 安全审查
+
+- `app/Models/SafetyReview.php`
+- `app/Http/Controllers/Admin/SafetyReviewController.php`
+- `app/Jobs/ClassifyTrainingRoundSafety.php` — 紧急判定时自动创建 SafetyReview
+- `resources/js/pages/admin/safety-reviews/Index.vue`
+- `resources/js/pages/admin/safety-reviews/Show.vue`
+- `tests/Feature/SafetyReviewTest.php`
+
+### 申诉与恢复
+
+- `app/Http/Controllers/Training/AppealSafetyHoldController.php` — 学员提交申诉
+- `app/Http/Controllers/Admin/ResolveAppealController.php` — 管理员批准/驳回申诉
+- `app/Models/SafetyReview.php` — `isAppealed()` 方法与 `appealed_at`/`appeal_reason` 字段
+- `resources/js/pages/training/Show.vue` — safety_hold 卡片申诉按钮、弹窗与已申诉状态
+- `resources/js/pages/admin/safety-reviews/Show.vue` — 申诉标记、理由展示、批准/驳回操作
+- `tests/Feature/SafetyHoldAppealTest.php`
+
+### 地区配置
+
+- `app/Models/RegionConfig.php`
+- `app/Contracts/EmergencyContactProvider.php` — 地区联系方式接口
+- `app/Services/EmergencyContact/ChinaEmergencyContactProvider.php` — CN 地区实现
+- `app/Services/RegionConfigService.php` — 地区检测、查询与缓存
+- `config/emergency.php` — 默认地区、缓存 TTL、展示分组
+- `app/Providers/AppServiceProvider.php` — 绑定 EmergencyContactProvider 接口
+- `tests/Feature/RegionConfigTest.php`
+
 ### 队列与设置
 
 - `config/horizon.php`
@@ -381,24 +422,34 @@ sail artisan user:grant-admin user@example.com --revoke
 - `2026_06_24_022415_create_llm_budget_alerts_table.php`
 - `2026_06_24_104653_add_consent_versions_to_users_table.php`
 - `2026_06_24_105311_add_training_review_permission_to_users_table.php`
+- `2026_06_25_085850_create_risk_events_table.php`
+- `2026_06_25_085916_add_risk_controls_to_users_table.php`
+- `2026_06_25_115432_create_emergency_contacts_table.php`
+- `2026_06_25_140729_create_region_configs_table.php`
+- `2026_06_25_160000_create_safety_reviews_table.php`
+- `2026_06_25_160500_add_appeal_fields_to_safety_reviews_table.php`
 
-本分支新增同意版本和训练内容审查权限迁移已在本地 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
+本分支新增迁移已在本地 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- 本分支相关 Pest：41 通过，306 断言
+- safety_hold 增强分支 Pest：337 通过，4 跳过，1 未完成，1889 断言
+- SafetyReviewTest：22 通过，138 断言
+- SafetyHoldAppealTest：18 通过，63 断言
+- EmergencyContactAdminTest：15 通过，111 断言
+- EmergencyContactServiceTest：6 通过，39 断言
+- RegionConfigTest：13 通过，26 断言
 - Laravel Pint：通过
-- Vue/TypeScript 类型检查：通过
-- Wayfinder 已在 Sail 内重新生成，包含 AI 使用说明、设置数据页和后台训练详情相关路由
+- Wayfinder 已在 Sail 内重新生成，包含紧急联系、安全审查、申诉相关路由
 - `schedule:list` 已确认每日 `training:prune-expired`
-- 本分支尚未重新运行 Larastan、ESLint、全量 Pest 或 Sail 前端生产构建
+- 本分支尚未重新运行 Larastan、ESLint 或 Sail 前端生产构建
 - Vite 生产构建跳过 Wayfinder 插件自动生成；路由变更后继续按规则显式运行 `sail artisan wayfinder:generate --with-form --no-interaction`。
 
-配额设置、用量归属和 Provider 限流迁移已在本地 Sail MySQL 执行。
-
-本地 MySQL 已执行管理员与审计迁移，审计目标 ID 已修正为 ULID 兼容类型。迁移不会自动提升历史账号；当前本地数据库有 1 个管理员账号。
-
 已知构建警告：Rolldown 的 `INVALID_ANNOTATION` 来自 `node_modules/reka-ui/node_modules/@vueuse/core`。
+
+## 已修复问题
+
+- **LEGAL/SOCIAL 类型紧急联系方式在 safety_hold 页面不可见**：`ChinaEmergencyContactProvider::getContacts()` 原先仅输出 national/psychological/provincial/local 四个分组，TYPE_LEGAL 和 TYPE_SOCIAL 被静默丢弃。现新增 `legal`、`social` 分组输出，`config/emergency.php` 的 `display_groups` 同步追加，前端 `training/Show.vue` 新增"法律援助"和"社会服务"渲染区块。种子数据中已有的 12348 法律咨询热线和 12385 残疾人服务热线现在学员可见。
 
 ## 已知问题与后续工作
 
@@ -408,6 +459,8 @@ sail artisan user:grant-admin user@example.com --revoke
 - 配置生产环境 Horizon 进程监控和告警。
 - 审查并处理当前 Guzzle 安全公告。
 - 后续仍可补充 Prompt 评估记录、长期 LLM ledger 汇总和产品分析事件的分级保留策略。
+- 地区配置扩展：当前仅实现 `ChinaEmergencyContactProvider`，后续新增地区需实现 `EmergencyContactProvider` 接口、插入 `region_configs` 和 `emergency_contacts` 数据，无需改动核心逻辑。
+- 前端地区切换入口（Cookie 设置）尚未实现，当前仅通过后端检测 Cookie 和配置默认值。
 
 ## 新对话交接步骤
 

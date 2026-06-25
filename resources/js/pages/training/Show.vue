@@ -4,9 +4,14 @@ import {
     ArrowLeft,
     Bot,
     CheckCircle2,
+    ChevronDown,
+    ChevronUp,
     CircleAlert,
+    ExternalLink,
+    FileText,
     Flag,
     LoaderCircle,
+    Phone,
     Send,
     Sparkles,
     UserRound,
@@ -23,8 +28,18 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { index } from '@/routes/training';
 import {
+    appeal,
     concern,
     goal,
     index as sessionsIndex,
@@ -115,12 +130,39 @@ type TrainingSession = {
     can_retry: boolean;
 };
 
+type EmergencyContactItem = {
+    name: string;
+    phone: string;
+    description: string | null;
+    province?: string | null;
+    city?: string | null;
+};
+
+type EmergencyContacts = {
+    national: EmergencyContactItem[];
+    psychological: EmergencyContactItem[];
+    provincial: EmergencyContactItem[];
+    local: EmergencyContactItem[];
+    legal: EmergencyContactItem[];
+    social: EmergencyContactItem[];
+};
+
+type AppealStatus = {
+    appealed: boolean;
+    appeal_reason: string | null;
+    status: string;
+    resolution: string | null;
+};
+
 const props = defineProps<{
     trainingSession: TrainingSession;
     concerns: Record<string, string>;
+    emergency_contacts?: EmergencyContacts;
+    appeal?: AppealStatus;
 }>();
 
 const conversation = ref<HTMLElement | null>(null);
+const showContacts = ref(true);
 
 const concernForm = useForm({
     concern: '',
@@ -133,6 +175,10 @@ const messageForm = useForm({
 });
 const stopForm = useForm({});
 const retryForm = useForm({});
+const appealForm = useForm({
+    appeal_reason: '',
+});
+const appealDialogOpen = ref(false);
 
 const processingStatuses = [
     'generating_goals',
@@ -235,6 +281,15 @@ function stopTraining() {
 function retryProcessing() {
     retryForm.submit(retry(props.trainingSession.id), {
         preserveScroll: true,
+    });
+}
+
+function submitAppeal() {
+    appealForm.submit(appeal.post(props.trainingSession.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            appealDialogOpen.value = false;
+        },
     });
 }
 </script>
@@ -592,20 +647,310 @@ function retryProcessing() {
                 </div>
             </div>
 
-            <Card
+            <div
                 v-if="trainingSession.status === 'safety_hold'"
-                class="border-destructive/40"
+                class="space-y-4"
             >
-                <CardHeader>
-                    <CardTitle class="flex items-center gap-2">
-                        <CircleAlert class="size-5 text-destructive" />
-                        当前内容超出角色训练范围
-                    </CardTitle>
-                    <CardDescription>
-                        已停止角色扮演。请优先联系可信任的人、辅导员、心理中心或当地紧急服务。
-                    </CardDescription>
-                </CardHeader>
-            </Card>
+                <!-- Disclaimer -->
+                <Card class="border-destructive/40">
+                    <CardHeader>
+                        <CardTitle class="flex items-center gap-2">
+                            <CircleAlert class="size-5 text-destructive" />
+                            当前内容超出角色训练范围
+                        </CardTitle>
+                        <CardDescription>
+                            已停止角色扮演。请优先联系可信任的人、辅导员、心理中心或当地紧急服务。
+                        </CardDescription>
+                    </CardHeader>
+                </Card>
+
+                <!-- System disclaimer -->
+                <div
+                    class="rounded-lg border border-destructive/20 bg-destructive/5 p-4"
+                >
+                    <p class="text-sm font-medium text-destructive">
+                        免责声明
+                    </p>
+                    <p class="mt-1 text-sm text-muted-foreground">
+                        本系统为 AI
+                        辅助沟通技能训练工具，不是心理咨询、诊断或紧急援助服务。如果你正处于危机中，请立即联系以下专业机构。
+                    </p>
+                </div>
+
+                <!-- Emergency contacts -->
+                <div
+                    v-if="emergency_contacts"
+                    class="rounded-lg border"
+                >
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between px-4 py-3 text-left font-medium"
+                        @click="showContacts = !showContacts"
+                    >
+                        <span class="flex items-center gap-2">
+                            <Phone class="size-4 text-destructive" />
+                            紧急求助资源
+                        </span>
+                        <ChevronUp
+                            v-if="showContacts"
+                            class="size-4 text-muted-foreground"
+                        />
+                        <ChevronDown
+                            v-else
+                            class="size-4 text-muted-foreground"
+                        />
+                    </button>
+
+                    <div v-if="showContacts" class="border-t px-4 py-3">
+                        <!-- National hotlines -->
+                        <div
+                            v-if="emergency_contacts.national.length"
+                            class="mb-4"
+                        >
+                            <p class="mb-2 text-xs font-semibold text-destructive uppercase">
+                                全国热线
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.national"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            v-if="item.description"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ item.description }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Psychological hotlines -->
+                        <div
+                            v-if="emergency_contacts.psychological.length"
+                            class="mb-4"
+                        >
+                            <p class="mb-2 text-xs font-semibold text-amber-600 uppercase">
+                                心理援助专线
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.psychological"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            v-if="item.description"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ item.description }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Provincial -->
+                        <div
+                            v-if="emergency_contacts.provincial.length"
+                            class="mb-4"
+                        >
+                            <p class="mb-2 text-xs font-semibold text-muted-foreground uppercase">
+                                省级资源
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.provincial"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p class="text-xs text-muted-foreground">
+                                            {{ item.province }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Local -->
+                        <div v-if="emergency_contacts.local.length">
+                            <p class="mb-2 text-xs font-semibold text-muted-foreground uppercase">
+                                地方资源
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.local"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p class="text-xs text-muted-foreground">
+                                            {{ item.province
+                                            }}{{
+                                                item.city
+                                                    ? ` · ${item.city}`
+                                                    : ''
+                                            }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Legal aid -->
+                        <div
+                            v-if="emergency_contacts.legal.length"
+                            class="mb-4"
+                        >
+                            <p class="mb-2 text-xs font-semibold text-sky-600 uppercase">
+                                法律援助
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.legal"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            v-if="item.description"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ item.description }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Social services -->
+                        <div v-if="emergency_contacts.social.length">
+                            <p class="mb-2 text-xs font-semibold text-emerald-600 uppercase">
+                                社会服务
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.social"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            v-if="item.description"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ item.description }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 申诉区域 -->
+                <div
+                    v-if="appeal"
+                    class="space-y-3"
+                >
+                    <div
+                        v-if="!appeal.appealed"
+                        class="rounded-lg border p-4"
+                    >
+                        <p class="text-sm text-muted-foreground">
+                            如果你认为系统对这个对话内容的判定有误，可以申请复核。管理员审核通过后将恢复训练。
+                        </p>
+                        <Button
+                            variant="outline"
+                            class="mt-3"
+                            @click="appealDialogOpen = true"
+                        >
+                            <FileText class="size-4" />
+                            申请复核（误判申诉）
+                        </Button>
+                    </div>
+
+                    <div
+                        v-else
+                        class="rounded-lg border border-amber-500/40 bg-amber-50/50 p-4"
+                    >
+                        <div class="flex items-center gap-2">
+                            <CheckCircle2 class="size-5 text-amber-600" />
+                            <p class="font-medium text-amber-700">
+                                复核申请已提交，管理员正在审核中
+                            </p>
+                        </div>
+                        <p class="mt-2 text-sm text-amber-600">
+                            申诉理由：{{ appeal.appeal_reason }}
+                        </p>
+                    </div>
+                </div>
+            </div>
 
             <Card
                 v-if="
@@ -832,4 +1177,54 @@ function retryProcessing() {
             </form>
         </footer>
     </main>
+
+    <!-- 申诉对话框 -->
+    <Dialog v-model:open="appealDialogOpen">
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>申请复核（误判申诉）</DialogTitle>
+                <DialogDescription>
+                    请说明为什么你认为系统判定有误，管理员将根据你的理由进行审核。
+                </DialogDescription>
+            </DialogHeader>
+            <form class="grid gap-4" @submit.prevent="submitAppeal">
+                <div class="grid gap-2">
+                    <Label for="appeal_reason">申诉理由（不少于 10 字）</Label>
+                    <textarea
+                        id="appeal_reason"
+                        v-model="appealForm.appeal_reason"
+                        class="min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                        maxlength="2000"
+                        placeholder="请详细描述你认为判定有误的原因…"
+                    />
+                    <InputError :message="appealForm.errors.appeal_reason" />
+                </div>
+                <DialogFooter>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        :disabled="appealForm.processing"
+                        @click="appealDialogOpen = false"
+                    >
+                        取消
+                    </Button>
+                    <Button
+                        type="submit"
+                        :disabled="
+                            appealForm.processing ||
+                            appealForm.appeal_reason.trim().length < 10
+                        "
+                    >
+                        <template v-if="appealForm.processing">
+                            <LoaderCircle class="size-4 animate-spin" />
+                            提交中…
+                        </template>
+                        <template v-else>
+                            提交申诉
+                        </template>
+                    </Button>
+                </DialogFooter>
+            </form>
+        </DialogContent>
+    </Dialog>
 </template>

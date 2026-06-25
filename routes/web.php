@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ActivatePromptTemplateController;
 use App\Http\Controllers\Admin\ArchivePromptTemplateController;
 use App\Http\Controllers\Admin\DeletePromptTemplateController;
+use App\Http\Controllers\Admin\EmergencyContactController;
 use App\Http\Controllers\Admin\FreezeLearnerController;
 use App\Http\Controllers\Admin\InviteLearnerController;
 use App\Http\Controllers\Admin\LearnerController;
@@ -12,9 +13,11 @@ use App\Http\Controllers\Admin\PromptEvaluationController as AdminPromptEvaluati
 use App\Http\Controllers\Admin\PromptTemplateController as AdminPromptTemplateController;
 use App\Http\Controllers\Admin\PromptTemplateEvaluationController;
 use App\Http\Controllers\Admin\RegenerateSafetyKeywordsController;
+use App\Http\Controllers\Admin\ResolveAppealController;
 use App\Http\Controllers\Admin\RestorePromptTemplateController;
 use App\Http\Controllers\Admin\RiskControlController;
 use App\Http\Controllers\Admin\SafetyKeywordController;
+use App\Http\Controllers\Admin\SafetyReviewController;
 use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
 use App\Http\Controllers\Admin\UsageControlController;
 use App\Http\Controllers\Admin\VerifyLearnerEmailController;
@@ -23,6 +26,7 @@ use App\Http\Controllers\DefaultLlmProviderController;
 use App\Http\Controllers\LlmProviderController;
 use App\Http\Controllers\QueueMonitorController;
 use App\Http\Controllers\TestLlmProviderConnectionController;
+use App\Http\Controllers\Training\AppealSafetyHoldController;
 use App\Http\Controllers\Training\DeleteTrainingSessionController;
 use App\Http\Controllers\Training\RetryTrainingSessionController;
 use App\Http\Controllers\Training\StopTrainingSessionController;
@@ -72,6 +76,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('training/sessions/{trainingSession}/retry', RetryTrainingSessionController::class)
         ->middleware('throttle:10,1')
         ->name('training.sessions.retry');
+    Route::post('training/sessions/{trainingSession}/appeal', AppealSafetyHoldController::class)
+        ->name('training.sessions.appeal');
     Route::delete('training/sessions/{trainingSession}', DeleteTrainingSessionController::class)
         ->middleware('throttle:10,1')
         ->name('training.sessions.destroy');
@@ -141,6 +147,36 @@ Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::cl
     Route::post('admin/safety-keywords/regenerate', RegenerateSafetyKeywordsController::class)
         ->middleware('throttle:5,1')
         ->name('admin.safety-keywords.regenerate');
+
+    Route::get('admin/emergency-contacts', [EmergencyContactController::class, 'index'])
+        ->name('admin.emergency-contacts.index');
+    Route::get('admin/emergency-contacts/create', [EmergencyContactController::class, 'create'])
+        ->name('admin.emergency-contacts.create');
+    Route::post('admin/emergency-contacts', [EmergencyContactController::class, 'store'])
+        ->name('admin.emergency-contacts.store');
+    Route::get('admin/emergency-contacts/{emergencyContact}/edit', [EmergencyContactController::class, 'edit'])
+        ->name('admin.emergency-contacts.edit');
+    Route::patch('admin/emergency-contacts/{emergencyContact}', [EmergencyContactController::class, 'update'])
+        ->name('admin.emergency-contacts.update');
+    Route::delete('admin/emergency-contacts/{emergencyContact}', [EmergencyContactController::class, 'destroy'])
+        ->name('admin.emergency-contacts.destroy');
+
+    Route::get('admin/safety-reviews', [SafetyReviewController::class, 'index'])
+        ->name('admin.safety-reviews.index');
+    Route::get('admin/safety-reviews/{safetyReview}', [SafetyReviewController::class, 'show'])
+        ->name('admin.safety-reviews.show');
+    Route::post('admin/safety-reviews/{safetyReview}/start-review', [SafetyReviewController::class, 'startReview'])
+        ->name('admin.safety-reviews.start-review');
+    Route::patch('admin/safety-reviews/{safetyReview}/notes', [SafetyReviewController::class, 'updateNotes'])
+        ->name('admin.safety-reviews.update-notes');
+    Route::post('admin/safety-reviews/{safetyReview}/resolve', [SafetyReviewController::class, 'resolve'])
+        ->name('admin.safety-reviews.resolve');
+    Route::post('admin/safety-reviews/{safetyReview}/escalate', [SafetyReviewController::class, 'escalate'])
+        ->name('admin.safety-reviews.escalate');
+    Route::post('admin/safety-reviews/{safetyReview}/approve-appeal', [ResolveAppealController::class, 'approve'])
+        ->name('admin.safety-reviews.approve-appeal');
+    Route::post('admin/safety-reviews/{safetyReview}/deny-appeal', [ResolveAppealController::class, 'deny'])
+        ->name('admin.safety-reviews.deny-appeal');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
     Route::post('llm-providers', [LlmProviderController::class, 'store'])
