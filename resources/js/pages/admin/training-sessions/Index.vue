@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     Clock3,
     Search,
+    ShieldCheck,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
@@ -74,6 +75,7 @@ const props = defineProps<{
         completed: number;
         safety_hold: number;
         today: number;
+        pending_review: number;
     };
 }>();
 
@@ -161,7 +163,7 @@ const statusVariant = (status: string) => {
             description="查看匿名多轮训练、逐轮评分、最终报告和模型调用情况。"
         />
 
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <section class="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
             <div class="rounded-md border bg-card p-4">
                 <div class="flex items-center justify-between gap-3">
                     <span class="text-sm text-muted-foreground">全部会话</span>
@@ -201,6 +203,15 @@ const statusVariant = (status: string) => {
                 </div>
                 <p class="mt-2 text-2xl font-semibold">
                     {{ stats.safety_hold }}
+                </p>
+            </div>
+            <div class="rounded-md border bg-card p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <span class="text-sm text-muted-foreground">待审查</span>
+                    <ShieldCheck class="size-4 text-muted-foreground" />
+                </div>
+                <p class="mt-2 text-2xl font-semibold">
+                    {{ stats.pending_review }}
                 </p>
             </div>
         </section>

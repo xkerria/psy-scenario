@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IndexTrainingSessionRequest;
+use App\Models\SafetyReview;
 use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
@@ -93,6 +94,7 @@ class TrainingSessionController extends Controller
                 'completed' => TrainingSession::query()->where('status', TrainingSession::STATUS_COMPLETED)->count(),
                 'safety_hold' => TrainingSession::query()->where('status', TrainingSession::STATUS_SAFETY_HOLD)->count(),
                 'today' => TrainingSession::query()->whereDate('created_at', today())->count(),
+                'pending_review' => SafetyReview::query()->where('status', SafetyReview::STATUS_PENDING_REVIEW)->count(),
             ],
         ]);
     }

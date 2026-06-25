@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\RegenerateSafetyKeywordsController;
 use App\Http\Controllers\Admin\RestorePromptTemplateController;
 use App\Http\Controllers\Admin\RiskControlController;
 use App\Http\Controllers\Admin\SafetyKeywordController;
+use App\Http\Controllers\Admin\SafetyReviewController;
 use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
 use App\Http\Controllers\Admin\UsageControlController;
 use App\Http\Controllers\Admin\VerifyLearnerEmailController;
@@ -155,6 +156,19 @@ Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::cl
         ->name('admin.emergency-contacts.update');
     Route::delete('admin/emergency-contacts/{emergencyContact}', [EmergencyContactController::class, 'destroy'])
         ->name('admin.emergency-contacts.destroy');
+
+    Route::get('admin/safety-reviews', [SafetyReviewController::class, 'index'])
+        ->name('admin.safety-reviews.index');
+    Route::get('admin/safety-reviews/{safetyReview}', [SafetyReviewController::class, 'show'])
+        ->name('admin.safety-reviews.show');
+    Route::post('admin/safety-reviews/{safetyReview}/start-review', [SafetyReviewController::class, 'startReview'])
+        ->name('admin.safety-reviews.start-review');
+    Route::patch('admin/safety-reviews/{safetyReview}/notes', [SafetyReviewController::class, 'updateNotes'])
+        ->name('admin.safety-reviews.update-notes');
+    Route::post('admin/safety-reviews/{safetyReview}/resolve', [SafetyReviewController::class, 'resolve'])
+        ->name('admin.safety-reviews.resolve');
+    Route::post('admin/safety-reviews/{safetyReview}/escalate', [SafetyReviewController::class, 'escalate'])
+        ->name('admin.safety-reviews.escalate');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
     Route::post('llm-providers', [LlmProviderController::class, 'store'])
