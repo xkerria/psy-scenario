@@ -32,5 +32,5 @@ return [
     | 每个分组键对应 EmergencyContactProvider 返回数组中的键。
     |
     */
-    'display_groups' => ['national', 'psychological', 'provincial', 'local'],
+    'display_groups' => ['national', 'psychological', 'provincial', 'local', 'legal', 'social'],
 ];

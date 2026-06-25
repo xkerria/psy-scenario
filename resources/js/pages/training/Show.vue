@@ -143,6 +143,8 @@ type EmergencyContacts = {
     psychological: EmergencyContactItem[];
     provincial: EmergencyContactItem[];
     local: EmergencyContactItem[];
+    legal: EmergencyContactItem[];
+    social: EmergencyContactItem[];
 };
 
 type AppealStatus = {
@@ -827,6 +829,75 @@ function submitAppeal() {
                                                     ? ` · ${item.city}`
                                                     : ''
                                             }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Legal aid -->
+                        <div
+                            v-if="emergency_contacts.legal.length"
+                            class="mb-4"
+                        >
+                            <p class="mb-2 text-xs font-semibold text-sky-600 uppercase">
+                                法律援助
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.legal"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            v-if="item.description"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ item.description }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Social services -->
+                        <div v-if="emergency_contacts.social.length">
+                            <p class="mb-2 text-xs font-semibold text-emerald-600 uppercase">
+                                社会服务
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.social"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            v-if="item.description"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ item.description }}
                                         </p>
                                     </div>
                                     <a

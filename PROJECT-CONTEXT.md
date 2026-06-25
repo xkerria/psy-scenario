@@ -433,11 +433,11 @@ sail artisan user:grant-admin user@example.com --revoke
 
 ## 最新验证结果
 
-- safety_hold 增强分支 Pest：337 通过，4 跳过，1 未完成，1879 断言
+- safety_hold 增强分支 Pest：337 通过，4 跳过，1 未完成，1889 断言
 - SafetyReviewTest：22 通过，138 断言
 - SafetyHoldAppealTest：18 通过，63 断言
 - EmergencyContactAdminTest：15 通过，111 断言
-- EmergencyContactServiceTest：6 通过，29 断言
+- EmergencyContactServiceTest：6 通过，39 断言
 - RegionConfigTest：13 通过，26 断言
 - Laravel Pint：通过
 - Wayfinder 已在 Sail 内重新生成，包含紧急联系、安全审查、申诉相关路由
@@ -446,6 +446,10 @@ sail artisan user:grant-admin user@example.com --revoke
 - Vite 生产构建跳过 Wayfinder 插件自动生成；路由变更后继续按规则显式运行 `sail artisan wayfinder:generate --with-form --no-interaction`。
 
 已知构建警告：Rolldown 的 `INVALID_ANNOTATION` 来自 `node_modules/reka-ui/node_modules/@vueuse/core`。
+
+## 已修复问题
+
+- **LEGAL/SOCIAL 类型紧急联系方式在 safety_hold 页面不可见**：`ChinaEmergencyContactProvider::getContacts()` 原先仅输出 national/psychological/provincial/local 四个分组，TYPE_LEGAL 和 TYPE_SOCIAL 被静默丢弃。现新增 `legal`、`social` 分组输出，`config/emergency.php` 的 `display_groups` 同步追加，前端 `training/Show.vue` 新增"法律援助"和"社会服务"渲染区块。种子数据中已有的 12348 法律咨询热线和 12385 残疾人服务热线现在学员可见。
 
 ## 已知问题与后续工作
 

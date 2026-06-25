@@ -55,6 +55,28 @@ beforeEach(function (): void {
     EmergencyContact::query()->create([
         'region' => 'cn',
         'country' => '中国',
+        'name' => '法律咨询服务热线',
+        'phone' => '12348',
+        'type' => EmergencyContact::TYPE_LEGAL,
+        'description' => '公共法律服务热线',
+        'sort_order' => 15,
+        'is_active' => true,
+    ]);
+
+    EmergencyContact::query()->create([
+        'region' => 'cn',
+        'country' => '中国',
+        'name' => '残疾人服务热线',
+        'phone' => '12385',
+        'type' => EmergencyContact::TYPE_SOCIAL,
+        'description' => '残疾人权益保障服务热线',
+        'sort_order' => 16,
+        'is_active' => true,
+    ]);
+
+    EmergencyContact::query()->create([
+        'region' => 'cn',
+        'country' => '中国',
         'name' => '停用热线',
         'phone' => '000-00000000',
         'type' => EmergencyContact::TYPE_HOTLINE,
@@ -89,7 +111,7 @@ test('getByRegion returns contacts grouped by type', function (): void {
     $result = $service->getByRegion(cnRegionConfig());
 
     expect($result)->toBeArray()
-        ->toHaveKeys(['national', 'psychological', 'provincial', 'local']);
+        ->toHaveKeys(['national', 'psychological', 'provincial', 'local', 'legal', 'social']);
 
     // 全国热线
     expect($result['national'])->toHaveCount(1);
@@ -106,6 +128,14 @@ test('getByRegion returns contacts grouped by type', function (): void {
     // 地市级医疗
     expect($result['local'])->toHaveCount(1);
     expect($result['local'][0]['name'])->toBe('广州市精神病医院');
+
+    // 法律援助
+    expect($result['legal'])->toHaveCount(1);
+    expect($result['legal'][0]['name'])->toBe('法律咨询服务热线');
+
+    // 社会服务
+    expect($result['social'])->toHaveCount(1);
+    expect($result['social'][0]['name'])->toBe('残疾人服务热线');
 });
 
 test('getByRegion excludes inactive contacts', function (): void {
@@ -123,7 +153,9 @@ test('getByRegion returns empty groups for region with no contacts', function ()
     expect($result['national'])->toBeEmpty()
         ->and($result['psychological'])->toBeEmpty()
         ->and($result['provincial'])->toBeEmpty()
-        ->and($result['local'])->toBeEmpty();
+        ->and($result['local'])->toBeEmpty()
+        ->and($result['legal'])->toBeEmpty()
+        ->and($result['social'])->toBeEmpty();
 });
 
 test('getByRegion caches results', function (): void {
@@ -157,6 +189,6 @@ test('getByRegion uses default region when null passed', function (): void {
     $result = $service->getByRegion(null);
 
     expect($result)->toBeArray()
-        ->toHaveKeys(['national', 'psychological', 'provincial', 'local']);
+        ->toHaveKeys(['national', 'psychological', 'provincial', 'local', 'legal', 'social']);
     expect($result['national'])->not->toBeEmpty();
 });
