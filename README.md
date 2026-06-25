@@ -435,4 +435,4 @@ ChinaEmergencyContactProvider（当前实现）
 
 ## License
 
-MIT
+[GNU AGPL-3.0](LICENSE)
