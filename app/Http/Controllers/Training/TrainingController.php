@@ -6,6 +6,7 @@ use App\Actions\Training\EnsureDefaultTrainingCatalog;
 use App\Http\Controllers\Controller;
 use App\Models\LlmProvider;
 use App\Models\TrainingSetting;
+use App\Services\Auth\LocalCaptcha;
 use App\Services\Training\TrainingUsageSummary;
 use App\Support\Training\DormitoryTrainingContent;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class TrainingController extends Controller
         Request $request,
         EnsureDefaultTrainingCatalog $ensureDefaultTrainingCatalog,
         TrainingUsageSummary $trainingUsageSummary,
+        LocalCaptcha $captcha,
     ): Response {
         $topic = $ensureDefaultTrainingCatalog();
         $setting = TrainingSetting::current();
@@ -47,6 +49,9 @@ class TrainingController extends Controller
                 : null,
             'usage' => $request->user() !== null
                 ? $trainingUsageSummary->forUser($request->user())
+                : null,
+            'captcha' => $request->user() !== null && $request->user()->hasVerifiedEmail()
+                ? $captcha->challenge($request, 'training_session')
                 : null,
         ]);
     }

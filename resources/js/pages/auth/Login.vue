@@ -22,6 +22,11 @@ defineOptions({
 defineProps<{
     status?: string;
     canResetPassword: boolean;
+    captcha: {
+        purpose: string;
+        question: string;
+        expires_seconds: number;
+    };
 }>();
 </script>
 
@@ -87,10 +92,25 @@ defineProps<{
                 </Label>
             </div>
 
+            <div class="grid gap-2">
+                <Label for="captcha-answer">验证码：{{ captcha.question }}</Label>
+                <Input
+                    id="captcha-answer"
+                    type="text"
+                    name="captcha_answer"
+                    required
+                    inputmode="numeric"
+                    autocomplete="off"
+                    :tabindex="4"
+                    placeholder="请输入计算结果"
+                />
+                <InputError :message="errors.captcha_answer" />
+            </div>
+
             <Button
                 type="submit"
                 class="mt-4 w-full"
-                :tabindex="4"
+                :tabindex="5"
                 :disabled="processing"
                 data-test="login-button"
             >

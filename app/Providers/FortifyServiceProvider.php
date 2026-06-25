@@ -8,12 +8,16 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Responses\LoginResponse;
 use App\Http\Responses\RegisterResponse;
 use App\Http\Responses\VerifyEmailResponse;
+use App\Models\User;
+use App\Services\Auth\LocalCaptcha;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\RegisterResponse as RegisterResponseContract;
@@ -50,6 +54,23 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::createUsersUsing(CreateNewUser::class);
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $user = User::query()
+                ->where('email', Str::lower((string) $request->input(Fortify::username())))
+                ->first();
+
+            if ($user === null || ! Hash::check((string) $request->input('password'), $user->password)) {
+                return null;
+            }
+
+            if ($user->isFrozen()) {
+                throw ValidationException::withMessages([
+                    Fortify::username() => '该账号已被冻结，请联系管理员处理。',
+                ]);
+            }
+
+            return $user;
+        });
     }
 
     /**
@@ -65,8 +86,7 @@ class FortifyServiceProvider extends ServiceProvider
 
             return Inertia::render('auth/Register', [
                 'passwordRules' => Password::defaults()->toPasswordRulesString(),
-                'turnstileEnabled' => (bool) config('registration.turnstile.enabled'),
-                'turnstileSiteKey' => config('registration.turnstile.site_key'),
+                'captcha' => app(LocalCaptcha::class)->challenge($request, 'register'),
                 'consentVersion' => config('registration.consent_version'),
                 'termsVersion' => config('registration.terms_version'),
                 'privacyVersion' => config('registration.privacy_version'),
@@ -77,6 +97,7 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/Login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'status' => $request->session()->get('status'),
+            'captcha' => app(LocalCaptcha::class)->challenge($request, 'login'),
         ]));
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/ResetPassword', [
@@ -105,7 +126,10 @@ class FortifyServiceProvider extends ServiceProvider
         RateLimiter::for('login', function (Request $request) {
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
-            return Limit::perMinute(5)->by($throttleKey);
+            return [
+                Limit::perMinute(5)->by('email-ip:'.$throttleKey),
+                Limit::perMinute(20)->by('ip:'.$request->ip()),
+            ];
         });
 
         RateLimiter::for('verification', function (Request $request) {

@@ -15,7 +15,8 @@ function validRegistrationPayload(array $overrides = []): array
         'terms_accepted' => true,
         'privacy_accepted' => true,
         'ai_usage_accepted' => true,
-        'turnstile_token' => '',
+        'training_disclaimer_accepted' => true,
+        'captcha_answer' => '',
         ...$overrides,
     ];
 }

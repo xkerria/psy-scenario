@@ -60,6 +60,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureAuthorization();
         $this->configureLlmProviderRateLimit();
+        $this->configureTrainingRateLimits();
         $this->ensureProductionRegistrationSafeguards();
     }
 
@@ -96,12 +97,8 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
 
-        if (
-            ! config('registration.turnstile.enabled')
-            || blank(config('registration.turnstile.site_key'))
-            || blank(config('registration.turnstile.secret_key'))
-        ) {
-            throw new RuntimeException('Public registration requires Turnstile in production.');
+        if (! config('registration.captcha.enabled')) {
+            throw new RuntimeException('Public registration requires local captcha in production.');
         }
 
         if ((int) config('training.daily_session_limit') <= 0) {
@@ -111,6 +108,30 @@ class AppServiceProvider extends ServiceProvider
         if ((int) config('llm.monthly_token_budget') <= 0) {
             throw new RuntimeException('Public registration requires a positive monthly LLM token budget.');
         }
+    }
+
+    private function configureTrainingRateLimits(): void
+    {
+        RateLimiter::for('training-session-create', function ($request): array {
+            $userId = $request->user()?->id ?? 'guest';
+            $ip = $request->ip();
+
+            return [
+                Limit::perMinute(3)->by("training-create:user-ip:{$userId}|{$ip}"),
+                Limit::perHour(10)->by("training-create:user:{$userId}"),
+                Limit::perMinute(20)->by("training-create:ip:{$ip}"),
+            ];
+        });
+
+        RateLimiter::for('training-round-submit', function ($request): array {
+            $userId = $request->user()?->id ?? 'guest';
+            $ip = $request->ip();
+
+            return [
+                Limit::perMinute(6)->by("training-round:user-ip:{$userId}|{$ip}"),
+                Limit::perMinute(30)->by("training-round:ip:{$ip}"),
+            ];
+        });
     }
 
     /**

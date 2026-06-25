@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Training;
 
+use App\Services\Risk\RiskControl;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreTrainingRoundRequest extends FormRequest
 {
@@ -24,6 +26,26 @@ class StoreTrainingRoundRequest extends FormRequest
     {
         return [
             'message' => ['required', 'string', 'min:2', 'max:500'],
+        ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->has('message')) {
+                    return;
+                }
+
+                $message = $this->string('message')->toString();
+
+                if (app(RiskControl::class)->isRepeatedContent($this, $message, 'training-round')) {
+                    $validator->errors()->add('message', '相同内容提交过于频繁，请调整后再继续。');
+                }
+            },
         ];
     }
 

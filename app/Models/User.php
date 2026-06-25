@@ -22,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property string $password
  * @property bool $is_admin
  * @property bool $can_review_training_content
+ * @property Carbon|null $frozen_at
+ * @property string|null $frozen_reason
  * @property string|null $invited_by_user_id
  * @property Carbon|null $invited_at
  * @property string $registration_source
@@ -36,6 +38,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $utm_content
  * @property string|null $utm_term
  * @property string|null $referrer_host
+ * @property string|null $registration_device_hash
+ * @property string|null $registration_ip_hash
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -58,6 +62,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function canReviewTrainingContent(): bool
     {
         return $this->isAdministrator() && $this->can_review_training_content;
+    }
+
+    public function isFrozen(): bool
+    {
+        return $this->frozen_at !== null;
     }
 
     /**
@@ -95,6 +104,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'is_admin' => 'boolean',
             'can_review_training_content' => 'boolean',
+            'frozen_at' => 'datetime',
             'invited_at' => 'datetime',
             'consented_at' => 'datetime',
             'password' => 'hashed',

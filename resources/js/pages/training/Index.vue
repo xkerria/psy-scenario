@@ -19,6 +19,8 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { home, login, register } from '@/routes';
 import { index as sessionsIndex, store } from '@/routes/training/sessions';
 import { notice as verificationNotice } from '@/routes/verification';
@@ -66,12 +68,17 @@ const props = defineProps<{
     scenarios: Scenario[];
     aiProvider: string | null;
     usage: UsageSummary | null;
+    captcha: {
+        purpose: string;
+        question: string;
+        expires_seconds: number;
+    } | null;
 }>();
 
 const page = usePage();
 const form = useForm({
     scenario_id: '',
-    consent_accepted: false,
+    captcha_answer: '',
 });
 
 const user = computed(() => page.props.auth.user);
@@ -288,23 +295,22 @@ function submit() {
 
                     <Card v-if="canStartTraining">
                         <CardContent class="grid gap-4 pt-6">
-                            <label
-                                class="flex items-start gap-3 text-sm leading-6 text-muted-foreground"
-                            >
-                                <input
-                                    v-model="form.consent_accepted"
-                                    class="mt-1.5"
-                                    type="checkbox"
+                            <div v-if="captcha" class="grid gap-2">
+                                <Label for="captcha-answer">
+                                    验证码：{{ captcha.question }}
+                                </Label>
+                                <Input
+                                    id="captcha-answer"
+                                    v-model="form.captcha_answer"
+                                    required
+                                    inputmode="numeric"
+                                    autocomplete="off"
+                                    placeholder="请输入计算结果"
                                 />
-                                <span>
-                                    我了解本工具用于沟通技能训练，不提供心理诊断；训练内容可能发送给当前配置的
-                                    AI
-                                    服务，请勿填写姓名、学号、手机号等身份信息。
-                                </span>
-                            </label>
-                            <InputError
-                                :message="form.errors.consent_accepted"
-                            />
+                                <InputError
+                                    :message="form.errors.captcha_answer"
+                                />
+                            </div>
                             <div
                                 class="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between"
                             >
@@ -319,7 +325,7 @@ function submit() {
                                     :disabled="
                                         form.processing ||
                                         !form.scenario_id ||
-                                        !form.consent_accepted ||
+                                        !form.captcha_answer ||
                                         !hasAvailableQuota
                                     "
                                 >

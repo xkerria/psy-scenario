@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
 function protectedRegistrationPayload(array $overrides = []): array
@@ -13,7 +12,9 @@ function protectedRegistrationPayload(array $overrides = []): array
         'password_confirmation' => 'StrongPassword123!',
         'terms_accepted' => true,
         'privacy_accepted' => true,
-        'turnstile_token' => '',
+        'ai_usage_accepted' => true,
+        'training_disclaimer_accepted' => true,
+        'captcha_answer' => '',
         ...$overrides,
     ];
 }
@@ -54,26 +55,16 @@ test('registration requires explicit terms and privacy consent', function () {
     expect(User::query()->count())->toBe(0);
 });
 
-test('turnstile is required and verified when enabled', function () {
-    config()->set('registration.turnstile.enabled', true);
-    config()->set('registration.turnstile.site_key', 'site-key');
-    config()->set('registration.turnstile.secret_key', 'secret-key');
+test('local captcha is required and verified when enabled', function () {
+    config()->set('registration.captcha.enabled', true);
 
     $this->post(route('register.store'), protectedRegistrationPayload())
-        ->assertSessionHasErrors('turnstile_token');
+        ->assertSessionHasErrors('captcha_answer');
 
-    Http::fake([
-        'https://challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response([
-            'success' => true,
-        ]),
-    ]);
-
-    $this->post(route('register.store'), protectedRegistrationPayload([
-        'turnstile_token' => 'verified-token',
-    ]))->assertRedirect(route('verification.notice'));
-
-    Http::assertSent(fn ($request): bool => $request['secret'] === 'secret-key'
-        && $request['response'] === 'verified-token');
+    $this->withSession(captchaSession('register'))
+        ->post(route('register.store'), protectedRegistrationPayload([
+            'captcha_answer' => '4',
+        ]))->assertRedirect(route('verification.notice'));
 });
 
 test('verification email sending has a dedicated rate limit', function () {

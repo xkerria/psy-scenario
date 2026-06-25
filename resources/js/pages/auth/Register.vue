@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
@@ -10,28 +9,13 @@ import { Spinner } from '@/components/ui/spinner';
 import { aiUsage, login, privacy, terms } from '@/routes';
 import { store } from '@/routes/register';
 
-declare global {
-    interface Window {
-        turnstile?: {
-            render: (
-                element: HTMLElement,
-                options: {
-                    sitekey: string;
-                    callback: (token: string) => void;
-                    'expired-callback': () => void;
-                    'error-callback': () => void;
-                },
-            ) => string;
-            remove: (widgetId: string) => void;
-            reset: (widgetId: string) => void;
-        };
-    }
-}
-
 const props = defineProps<{
     passwordRules: string;
-    turnstileEnabled: boolean;
-    turnstileSiteKey: string | null;
+    captcha: {
+        purpose: string;
+        question: string;
+        expires_seconds: number;
+    };
     consentVersion: string;
     termsVersion: string;
     privacyVersion: string;
@@ -45,9 +29,6 @@ defineOptions({
     },
 });
 
-const turnstileContainer = ref<HTMLElement | null>(null);
-let turnstileWidgetId: string | null = null;
-
 const form = useForm({
     name: '',
     email: '',
@@ -56,81 +37,14 @@ const form = useForm({
     terms_accepted: false,
     privacy_accepted: false,
     ai_usage_accepted: false,
-    turnstile_token: '',
-});
-
-const renderTurnstile = () => {
-    if (
-        !props.turnstileEnabled ||
-        !props.turnstileSiteKey ||
-        !turnstileContainer.value ||
-        !window.turnstile
-    ) {
-        return;
-    }
-
-    turnstileWidgetId = window.turnstile.render(turnstileContainer.value, {
-        sitekey: props.turnstileSiteKey,
-        callback: (token) => {
-            form.turnstile_token = token;
-            form.clearErrors('turnstile_token');
-        },
-        'expired-callback': () => {
-            form.turnstile_token = '';
-        },
-        'error-callback': () => {
-            form.turnstile_token = '';
-        },
-    });
-};
-
-onMounted(() => {
-    if (!props.turnstileEnabled) {
-        return;
-    }
-
-    const existingScript = document.querySelector<HTMLScriptElement>(
-        'script[data-turnstile-script]',
-    );
-
-    if (existingScript) {
-        if (window.turnstile) {
-            renderTurnstile();
-        } else {
-            existingScript.addEventListener('load', renderTurnstile, {
-                once: true,
-            });
-        }
-
-        return;
-    }
-
-    const script = document.createElement('script');
-    script.src =
-        'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    script.async = true;
-    script.defer = true;
-    script.dataset.turnstileScript = 'true';
-    script.addEventListener('load', renderTurnstile, { once: true });
-    document.head.appendChild(script);
-});
-
-onBeforeUnmount(() => {
-    if (turnstileWidgetId && window.turnstile) {
-        window.turnstile.remove(turnstileWidgetId);
-    }
+    training_disclaimer_accepted: false,
+    captcha_answer: '',
 });
 
 const submit = () => {
     form.submit(store(), {
-        onError: () => {
-            form.turnstile_token = '';
-
-            if (turnstileWidgetId && window.turnstile) {
-                window.turnstile.reset(turnstileWidgetId);
-            }
-        },
-        onFinish: () => form.reset('password', 'password_confirmation'),
+        onFinish: () =>
+            form.reset('password', 'password_confirmation', 'captcha_answer'),
     });
 };
 </script>
@@ -253,14 +167,40 @@ const submit = () => {
                 </label>
                 <InputError :message="form.errors.ai_usage_accepted" />
 
+                <label class="flex items-start gap-3">
+                    <input
+                        v-model="form.training_disclaimer_accepted"
+                        class="mt-1"
+                        type="checkbox"
+                    />
+                    <span>
+                        我了解本工具用于沟通技能训练，不提供心理诊断；训练内容可能发送给当前配置的
+                        AI
+                        服务，请勿填写姓名、学号、手机号等身份信息。
+                    </span>
+                </label>
+                <InputError
+                    :message="form.errors.training_disclaimer_accepted"
+                />
+
                 <p class="text-xs text-muted-foreground">
                     本次同意记录版本：{{ consentVersion }}
                 </p>
             </div>
 
-            <div v-if="turnstileEnabled" class="grid gap-2">
-                <div ref="turnstileContainer" />
-                <InputError :message="form.errors.turnstile_token" />
+            <div class="grid gap-2">
+                <Label for="captcha-answer">
+                    验证码：{{ captcha.question }}
+                </Label>
+                <Input
+                    id="captcha-answer"
+                    v-model="form.captcha_answer"
+                    required
+                    inputmode="numeric"
+                    autocomplete="off"
+                    placeholder="请输入计算结果"
+                />
+                <InputError :message="form.errors.captcha_answer" />
             </div>
 
             <Button
@@ -271,7 +211,8 @@ const submit = () => {
                     !form.terms_accepted ||
                     !form.privacy_accepted ||
                     !form.ai_usage_accepted ||
-                    (turnstileEnabled && !form.turnstile_token)
+                    !form.training_disclaimer_accepted ||
+                    !form.captcha_answer
                 "
             >
                 <Spinner v-if="form.processing" />

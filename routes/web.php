@@ -31,6 +31,7 @@ use App\Http\Controllers\Training\TrainingSessionController;
 use App\Http\Controllers\Training\TrainingSessionGoalController;
 use App\Http\Controllers\TrainingSettingController;
 use App\Http\Middleware\AuditAdminRequest;
+use App\Http\Middleware\VerifyLocalCaptcha;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
@@ -50,7 +51,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('training/sessions', [TrainingSessionController::class, 'index'])
         ->name('training.sessions.index');
     Route::post('training/sessions', [TrainingSessionController::class, 'store'])
-        ->middleware('throttle:20,1')
+        ->middleware([VerifyLocalCaptcha::class, 'throttle:training-session-create'])
         ->name('training.sessions.store');
     Route::get('training/sessions/{trainingSession}', [TrainingSessionController::class, 'show'])
         ->name('training.sessions.show');
@@ -61,7 +62,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:20,1')
         ->name('training.sessions.goal');
     Route::post('training/sessions/{trainingSession}/rounds', [TrainingRoundController::class, 'store'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:training-round-submit')
         ->name('training.sessions.rounds.store');
     Route::post('training/sessions/{trainingSession}/stop', StopTrainingSessionController::class)
         ->middleware('throttle:10,1')
