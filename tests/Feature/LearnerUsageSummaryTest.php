@@ -32,6 +32,8 @@ function createUsageSummarySession(User $user, string $status, DateTimeInterface
 }
 
 test('learner usage summary reports remaining sessions tokens and processing slots', function () {
+    $this->travelTo(now()->setTime(12, 30));
+
     $user = User::factory()->create();
     TrainingSetting::current()->update([
         'user_session_hourly_limit' => 3,
