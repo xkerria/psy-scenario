@@ -95,6 +95,26 @@
 - `FakeTrainingFeedbackGenerator` 不再包含安全分类逻辑——安全分类统一由 `ClassifyTrainingRoundSafety` 队列任务完成，反馈生成时消息已通过安全审查。
 - 不要在 `FakeTrainingFeedbackGenerator` 或 `LlmTrainingFeedbackGenerator::parseFeedback()` 中实现第二套安全判断。`parseFeedback()` 的 `safety_level` 始终为 `'normal'`。
 
+## 安全审查与申诉
+
+- `ClassifyTrainingRoundSafety` 判定 `urgent` 时必须在同一事务中通过 `SafetyReview::firstOrCreate()` 创建 `pending_review` 状态的审查记录，`training_session_id` 唯一。不得在 Controller 或 Listener 中另行创建审查记录。
+- 安全审查有四个状态：`pending_review`（待审查）→ `in_review`（审查中）→ `resolved`（已解决）或 `escalated`（已升级）。
+- 审查状态变更（开始审查、更新备注、解决、升级、批准申诉、驳回申诉）必须写入 `admin_audit_logs`，对应路由审计映射在 `AuditAdminRequest` 中统一维护。
+- 学员申诉必须满足：会话属于当前用户、状态为 `safety_hold`、未重复申诉（`appealed_at` 为空）、申诉理由不少于 10 字。不满足任一条件立即拒绝。
+- 管理员批准申诉时必须：使用 `lockForUpdate()` 防止竞态、恢复训练会话状态为 `training` 并清空 `end_reason`/`feedback_error`、将 `safety_level` 降为 `flagged`、审查记录标记为 `resolved` + `appeal_approved`。驳回申诉必须要求填写审查备注。
+- 申诉操作使用独立的 `AppealSafetyHoldController`（学员端）和 `ResolveAppealController`（管理端），不得在 `SafetyReviewController` 或 `TrainingSessionController` 中混入申诉处理逻辑。
+- `SafetyReview::isAppealed()` 是判断是否已申诉的唯一入口，基于 `appealed_at !== null`。不得在 Controller 或前端直接判断 `appealed_at` 字段。
+- 恢复训练后会话进入正常 `training` 状态，学员可继续按原有流程进行角色扮演。会话的 `max_rounds` 使用创建时快照值，不受恢复操作影响。
+
+## 紧急联系方式与地区配置
+
+- 紧急联系方式按地区分组展示，分组定义由 `config/emergency.php` 的 `display_groups` 统一控制。前端按此顺序渲染，不得硬编码分组顺序。
+- 地区检测优先级：`emergency_region` Cookie → `EMERGENCY_DEFAULT_REGION` 环境变量（默认 `cn`）→ `config/emergency.default_region`。后续可接入 IP 地理位置，但不得修改此优先级顺序。
+- 地区配置数据以 `region_configs` 表为准，`code` 列对应 `emergency_contacts.region` 列。新增地区只需：在 `region_configs` 插入配置 → 实现 `EmergencyContactProvider` 接口 → 在 `AppServiceProvider` 绑定 → 插入对应 `emergency_contacts` 数据。不得在核心逻辑中按地区 `match`/`switch` 分支。
+- `EmergencyContactProvider` 是获取地区联系方式的统一接口。`EmergencyContactService` 通过构造函数注入 Provider，不得直接查询 `EmergencyContact` 模型。未来扩展其他国家/地区只需新增 Provider 实现并更新容器绑定。
+- `RegionConfigService` 是地区检测和查询的统一入口。Controller 不得直接查询 `RegionConfig` 模型或在请求中自行解析 Cookie。
+- `config/emergency.php` 是紧急联系功能的唯一配置入口。缓存 TTL、默认地区、展示分组均从此文件读取，不得在 Service 或 Controller 中硬编码这些值。
+
 ## LLM 隐私
 
 - 绝不在 LLM 诊断日志中存储或暴露 LLM API Key、完整提示词、学员回复或原始模型输出。
