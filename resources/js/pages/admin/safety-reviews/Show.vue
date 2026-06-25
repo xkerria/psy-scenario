@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import {
+    AlertTriangle,
     ArrowLeft,
     CheckCircle2,
     Clock3,
@@ -10,10 +11,18 @@ import {
     TrendingUp,
     UserRound,
 } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -23,7 +32,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { index, show } from '@/routes/admin/safety-reviews';
+import { index, show, approveAppeal, denyAppeal } from '@/routes/admin/safety-reviews';
 
 type TrainingRound = {
     id: string;
@@ -43,6 +52,8 @@ type SafetyReviewDetail = {
     resolution: string | null;
     review_notes: string | null;
     reviewed_at: string | null;
+    appealed_at: string | null;
+    appeal_reason: string | null;
     created_at: string | null;
     updated_at: string | null;
 };
@@ -147,6 +158,13 @@ const isInReview = computed(() => props.safetyReview.status === 'in_review');
 const isResolved = computed(() => props.safetyReview.status === 'resolved');
 const isEscalated = computed(() => props.safetyReview.status === 'escalated');
 const canEdit = computed(() => isPending.value || isInReview.value);
+const isAppealed = computed(() => props.safetyReview.appealed_at !== null);
+const isAppealResolved = computed(
+    () =>
+        isAppealed.value &&
+        props.safetyReview.status === 'resolved' &&
+        props.safetyReview.resolution === 'appeal_approved',
+);
 
 const notesForm = useForm({
     review_notes: props.safetyReview.review_notes ?? '',
@@ -160,6 +178,13 @@ const resolveForm = useForm({
 const escalateForm = useForm({
     review_notes: props.safetyReview.review_notes ?? '',
 });
+
+// Appeal approve/deny forms
+const approveAppealForm = useForm({});
+const denyAppealForm = useForm({
+    review_notes: '',
+});
+const denyDialogOpen = ref(false);
 
 const submitNotes = () => {
     notesForm.patch(`/admin/safety-reviews/${props.safetyReview.id}/notes`, {
@@ -187,6 +212,27 @@ const submitEscalate = () => {
     escalateForm.post(
         `/admin/safety-reviews/${props.safetyReview.id}/escalate`,
         { preserveScroll: true },
+    );
+};
+
+const submitApproveAppeal = () => {
+    approveAppealForm.transform(() => ({
+        review_notes: props.safetyReview.review_notes,
+    })).post(
+        approveAppeal(props.safetyReview.id),
+        { preserveScroll: true },
+    );
+};
+
+const submitDenyAppeal = () => {
+    denyAppealForm.post(
+        denyAppeal(props.safetyReview.id),
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                denyDialogOpen.value = false;
+            },
+        },
     );
 };
 
@@ -266,6 +312,15 @@ const safetyHoldRounds = computed(() =>
                     }}
                 </Badge>
             </div>
+            <div v-if="isAppealed">
+                <p class="text-xs text-muted-foreground">学员申诉</p>
+                <Badge
+                    class="mt-2 bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200"
+                    variant="secondary"
+                >
+                    已申诉
+                </Badge>
+            </div>
             <div v-if="safetyReview.resolution">
                 <p class="text-xs text-muted-foreground">处理结果</p>
                 <p class="mt-2 text-sm">
@@ -335,6 +390,34 @@ const safetyHoldRounds = computed(() =>
             </article>
         </section>
 
+        <!-- 学员申诉信息 -->
+        <section v-if="isAppealed" class="space-y-4">
+            <div class="flex items-center gap-2">
+                <AlertTriangle class="size-5 text-amber-500" />
+                <h2 class="text-lg font-semibold">学员申诉</h2>
+            </div>
+
+            <div class="rounded-md border border-amber-500/40 bg-amber-50/50 p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <p class="text-sm font-medium text-amber-700">
+                        申诉时间：{{ formatDate(safetyReview.appealed_at) }}
+                    </p>
+                    <Badge
+                        v-if="isAppealResolved"
+                        variant="secondary"
+                    >
+                        已批准
+                    </Badge>
+                </div>
+                <div class="mt-3 rounded-md bg-white p-3">
+                    <p class="text-xs text-muted-foreground">申诉理由</p>
+                    <p class="mt-2 text-sm leading-6 whitespace-pre-wrap">
+                        {{ safetyReview.appeal_reason ?? '—' }}
+                    </p>
+                </div>
+            </div>
+        </section>
+
         <!-- 审查操作区 -->
         <section class="space-y-4">
             <div class="flex items-center gap-2">
@@ -384,6 +467,32 @@ const safetyHoldRounds = computed(() =>
                 >
                     标记已解决
                 </Button>
+            </div>
+
+            <!-- 申诉审核按钮 -->
+            <div
+                v-if="isAppealed && !isAppealResolved"
+                class="rounded-md border border-amber-500/40 p-4"
+            >
+                <p class="mb-3 text-sm font-medium text-amber-700">
+                    学员已提交申诉，请审核后批准或驳回。
+                </p>
+                <div class="flex flex-wrap gap-3">
+                    <Button
+                        variant="secondary"
+                        @click="submitApproveAppeal"
+                        :disabled="approveAppealForm.processing"
+                    >
+                        <CheckCircle2 class="size-4" />
+                        批准申诉并恢复训练
+                    </Button>
+                    <Button
+                        variant="outline"
+                        @click="denyDialogOpen = true"
+                    >
+                        驳回申诉
+                    </Button>
+                </div>
             </div>
 
             <!-- 解决表单 -->
@@ -518,4 +627,54 @@ const safetyHoldRounds = computed(() =>
             </div>
         </section>
     </div>
+
+    <!-- 驳回申诉对话框 -->
+    <Dialog v-model:open="denyDialogOpen">
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>驳回申诉</DialogTitle>
+                <DialogDescription>
+                    请输入驳回理由，系统将展示给学员。
+                </DialogDescription>
+            </DialogHeader>
+            <form class="grid gap-4" @submit.prevent="submitDenyAppeal">
+                <div class="grid gap-2">
+                    <Label for="deny-notes">驳回理由</Label>
+                    <textarea
+                        id="deny-notes"
+                        v-model="denyAppealForm.review_notes"
+                        class="min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                        maxlength="5000"
+                        placeholder="请填写驳回理由…"
+                    />
+                    <p
+                        v-if="denyAppealForm.errors.review_notes"
+                        class="text-sm text-destructive"
+                    >
+                        {{ denyAppealForm.errors.review_notes }}
+                    </p>
+                </div>
+                <DialogFooter>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        :disabled="denyAppealForm.processing"
+                        @click="denyDialogOpen = false"
+                    >
+                        取消
+                    </Button>
+                    <Button
+                        type="submit"
+                        variant="destructive"
+                        :disabled="
+                            denyAppealForm.processing ||
+                            denyAppealForm.review_notes.trim().length === 0
+                        "
+                    >
+                        确认驳回
+                    </Button>
+                </DialogFooter>
+            </form>
+        </DialogContent>
+    </Dialog>
 </template>

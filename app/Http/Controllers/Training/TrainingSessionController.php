@@ -6,6 +6,7 @@ use App\Actions\Analytics\RecordProductEvent;
 use App\Actions\Training\RecoverStaleTrainingSession;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Training\StoreTrainingSessionRequest;
+use App\Models\SafetyReview;
 use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
@@ -118,6 +119,19 @@ class TrainingSessionController extends Controller
 
         if ($trainingSession->status === TrainingSession::STATUS_SAFETY_HOLD) {
             $props['emergency_contacts'] = $emergencyContactService->getByRegion();
+
+            $safetyReview = SafetyReview::query()
+                ->where('training_session_id', $trainingSession->id)
+                ->first();
+
+            if ($safetyReview !== null) {
+                $props['appeal'] = [
+                    'appealed' => $safetyReview->isAppealed(),
+                    'appeal_reason' => $safetyReview->appeal_reason,
+                    'status' => $safetyReview->status,
+                    'resolution' => $safetyReview->resolution,
+                ];
+            }
         }
 
         return Inertia::render('training/Show', $props);

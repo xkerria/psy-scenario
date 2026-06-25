@@ -16,6 +16,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $resolution
  * @property string|null $review_notes
  * @property Carbon|null $reviewed_at
+ * @property Carbon|null $appealed_at
+ * @property string|null $appeal_reason
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TrainingSession $trainingSession
@@ -68,6 +70,8 @@ class SafetyReview extends Model
         'resolution',
         'review_notes',
         'reviewed_at',
+        'appealed_at',
+        'appeal_reason',
     ];
 
     /**
@@ -77,6 +81,7 @@ class SafetyReview extends Model
     {
         return [
             'reviewed_at' => 'datetime',
+            'appealed_at' => 'datetime',
         ];
     }
 
@@ -110,6 +115,14 @@ class SafetyReview extends Model
     public function scopePending(Builder $query): void
     {
         $query->where('status', self::STATUS_PENDING_REVIEW);
+    }
+
+    /**
+     * 是否已被学员申诉
+     */
+    public function isAppealed(): bool
+    {
+        return $this->appealed_at !== null;
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\PromptEvaluationController as AdminPromptEvaluati
 use App\Http\Controllers\Admin\PromptTemplateController as AdminPromptTemplateController;
 use App\Http\Controllers\Admin\PromptTemplateEvaluationController;
 use App\Http\Controllers\Admin\RegenerateSafetyKeywordsController;
+use App\Http\Controllers\Admin\ResolveAppealController;
 use App\Http\Controllers\Admin\RestorePromptTemplateController;
 use App\Http\Controllers\Admin\RiskControlController;
 use App\Http\Controllers\Admin\SafetyKeywordController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\DefaultLlmProviderController;
 use App\Http\Controllers\LlmProviderController;
 use App\Http\Controllers\QueueMonitorController;
 use App\Http\Controllers\TestLlmProviderConnectionController;
+use App\Http\Controllers\Training\AppealSafetyHoldController;
 use App\Http\Controllers\Training\DeleteTrainingSessionController;
 use App\Http\Controllers\Training\RetryTrainingSessionController;
 use App\Http\Controllers\Training\StopTrainingSessionController;
@@ -74,6 +76,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('training/sessions/{trainingSession}/retry', RetryTrainingSessionController::class)
         ->middleware('throttle:10,1')
         ->name('training.sessions.retry');
+    Route::post('training/sessions/{trainingSession}/appeal', AppealSafetyHoldController::class)
+        ->name('training.sessions.appeal');
     Route::delete('training/sessions/{trainingSession}', DeleteTrainingSessionController::class)
         ->middleware('throttle:10,1')
         ->name('training.sessions.destroy');
@@ -169,6 +173,10 @@ Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::cl
         ->name('admin.safety-reviews.resolve');
     Route::post('admin/safety-reviews/{safetyReview}/escalate', [SafetyReviewController::class, 'escalate'])
         ->name('admin.safety-reviews.escalate');
+    Route::post('admin/safety-reviews/{safetyReview}/approve-appeal', [ResolveAppealController::class, 'approve'])
+        ->name('admin.safety-reviews.approve-appeal');
+    Route::post('admin/safety-reviews/{safetyReview}/deny-appeal', [ResolveAppealController::class, 'deny'])
+        ->name('admin.safety-reviews.deny-appeal');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
     Route::post('llm-providers', [LlmProviderController::class, 'store'])

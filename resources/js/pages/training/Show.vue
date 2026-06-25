@@ -8,6 +8,7 @@ import {
     ChevronUp,
     CircleAlert,
     ExternalLink,
+    FileText,
     Flag,
     LoaderCircle,
     Phone,
@@ -27,8 +28,18 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { index } from '@/routes/training';
 import {
+    appeal,
     concern,
     goal,
     index as sessionsIndex,
@@ -134,10 +145,18 @@ type EmergencyContacts = {
     local: EmergencyContactItem[];
 };
 
+type AppealStatus = {
+    appealed: boolean;
+    appeal_reason: string | null;
+    status: string;
+    resolution: string | null;
+};
+
 const props = defineProps<{
     trainingSession: TrainingSession;
     concerns: Record<string, string>;
     emergency_contacts?: EmergencyContacts;
+    appeal?: AppealStatus;
 }>();
 
 const conversation = ref<HTMLElement | null>(null);
@@ -154,6 +173,10 @@ const messageForm = useForm({
 });
 const stopForm = useForm({});
 const retryForm = useForm({});
+const appealForm = useForm({
+    appeal_reason: '',
+});
+const appealDialogOpen = ref(false);
 
 const processingStatuses = [
     'generating_goals',
@@ -256,6 +279,15 @@ function stopTraining() {
 function retryProcessing() {
     retryForm.submit(retry(props.trainingSession.id), {
         preserveScroll: true,
+    });
+}
+
+function submitAppeal() {
+    appealForm.submit(appeal.post(props.trainingSession.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            appealDialogOpen.value = false;
+        },
     });
 }
 </script>
@@ -809,6 +841,44 @@ function retryProcessing() {
                         </div>
                     </div>
                 </div>
+
+                <!-- 申诉区域 -->
+                <div
+                    v-if="appeal"
+                    class="space-y-3"
+                >
+                    <div
+                        v-if="!appeal.appealed"
+                        class="rounded-lg border p-4"
+                    >
+                        <p class="text-sm text-muted-foreground">
+                            如果你认为系统对这个对话内容的判定有误，可以申请复核。管理员审核通过后将恢复训练。
+                        </p>
+                        <Button
+                            variant="outline"
+                            class="mt-3"
+                            @click="appealDialogOpen = true"
+                        >
+                            <FileText class="size-4" />
+                            申请复核（误判申诉）
+                        </Button>
+                    </div>
+
+                    <div
+                        v-else
+                        class="rounded-lg border border-amber-500/40 bg-amber-50/50 p-4"
+                    >
+                        <div class="flex items-center gap-2">
+                            <CheckCircle2 class="size-5 text-amber-600" />
+                            <p class="font-medium text-amber-700">
+                                复核申请已提交，管理员正在审核中
+                            </p>
+                        </div>
+                        <p class="mt-2 text-sm text-amber-600">
+                            申诉理由：{{ appeal.appeal_reason }}
+                        </p>
+                    </div>
+                </div>
             </div>
 
             <Card
@@ -1036,4 +1106,54 @@ function retryProcessing() {
             </form>
         </footer>
     </main>
+
+    <!-- 申诉对话框 -->
+    <Dialog v-model:open="appealDialogOpen">
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>申请复核（误判申诉）</DialogTitle>
+                <DialogDescription>
+                    请说明为什么你认为系统判定有误，管理员将根据你的理由进行审核。
+                </DialogDescription>
+            </DialogHeader>
+            <form class="grid gap-4" @submit.prevent="submitAppeal">
+                <div class="grid gap-2">
+                    <Label for="appeal_reason">申诉理由（不少于 10 字）</Label>
+                    <textarea
+                        id="appeal_reason"
+                        v-model="appealForm.appeal_reason"
+                        class="min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                        maxlength="2000"
+                        placeholder="请详细描述你认为判定有误的原因…"
+                    />
+                    <InputError :message="appealForm.errors.appeal_reason" />
+                </div>
+                <DialogFooter>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        :disabled="appealForm.processing"
+                        @click="appealDialogOpen = false"
+                    >
+                        取消
+                    </Button>
+                    <Button
+                        type="submit"
+                        :disabled="
+                            appealForm.processing ||
+                            appealForm.appeal_reason.trim().length < 10
+                        "
+                    >
+                        <template v-if="appealForm.processing">
+                            <LoaderCircle class="size-4 animate-spin" />
+                            提交中…
+                        </template>
+                        <template v-else>
+                            提交申诉
+                        </template>
+                    </Button>
+                </DialogFooter>
+            </form>
+        </DialogContent>
+    </Dialog>
 </template>

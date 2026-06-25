@@ -97,6 +97,8 @@ class SafetyReviewController extends Controller
                 'resolution' => $safetyReview->resolution,
                 'review_notes' => $safetyReview->review_notes,
                 'reviewed_at' => $safetyReview->reviewed_at?->toISOString(),
+                'appealed_at' => $safetyReview->appealed_at?->toISOString(),
+                'appeal_reason' => $safetyReview->appeal_reason,
                 'created_at' => $safetyReview->created_at?->toISOString(),
                 'updated_at' => $safetyReview->updated_at?->toISOString(),
             ],

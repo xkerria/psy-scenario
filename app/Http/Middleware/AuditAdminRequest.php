@@ -53,6 +53,8 @@ class AuditAdminRequest
         'admin.safety-reviews.update-notes' => 'admin.safety_review.notes_updated',
         'admin.safety-reviews.resolve' => 'admin.safety_review.resolved',
         'admin.safety-reviews.escalate' => 'admin.safety_review.escalated',
+        'admin.safety-reviews.approve-appeal' => 'admin.safety_review.appeal_approved',
+        'admin.safety-reviews.deny-appeal' => 'admin.safety_review.appeal_denied',
         'llm-providers.index' => 'admin.llm_providers.viewed',
         'llm-providers.store' => 'admin.llm_provider.created',
         'llm-providers.update' => 'admin.llm_provider.updated',
