@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
-最后更新：2026-06-24
-当前分支：`feature/privacy-data-lifecycle`
+最后更新：2026-06-25
+当前分支：`feature/domestic-risk-controls`
 
 ## 文档职责
 
@@ -49,9 +49,11 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 学员准入与数据归属：
 
 - 公开注册已开放，`/register` 注册成功后进入邮箱验证流程；公开注册用户固定为非管理员。
-- 注册要求同意当前版本的用户协议、隐私政策和 AI 使用说明，并快照 `consent_version`、`terms_version`、`privacy_version`、`ai_usage_version` 和 `consented_at`。注册继续通过专用 IP/邮箱限流、Turnstile 和高风险邮箱域名控制。
+- 注册要求同意当前版本的用户协议、隐私政策、AI 使用说明和训练数据使用告知，并快照 `consent_version`、`terms_version`、`privacy_version`、`ai_usage_version` 和 `consented_at`。注册继续通过专用 IP/邮箱限流、本地算术验证码和高风险邮箱域名控制；不再依赖 Turnstile。
+- 登录、公开注册和创建训练均使用服务端 Session 本地算术验证码，适配国内网络环境。验证码按用途独立存储，提交成功后一次性失效。
 - 注册记录来源、首触 UTM、来源站点和关键转化事件，不记录训练消息或 Prompt 正文。
 - 普通账户同时受每小时、每日、每月训练次数，每日/月 Token 额度和最大处理中会话数限制；同一 IP 下的登录用户共享小时限流桶。
+- 应用层已增加请求体长度限制、用户/IP 组合限流、训练消息重复内容限制、风险设备 cookie、同设备批量账户检测和风险事件记录。反向代理/WAF 层仍需在部署环境为注册、登录、验证码、训练创建和训练消息接口配置独立限流。
 - 学员在场景选择页和“我的训练”页面可查看剩余训练次数、Token 余额、处理中会话和当前 Live/Fake 模式；额度不足时任务入队前拒绝并显示明确原因。
 - 管理员仍可在 `/admin/learners` 创建学员。
 - 管理员可立即发送密码设置与邮箱验证邮件、稍后重发邀请，或在已线下确认邮箱归属时直接标记已验证。
@@ -192,10 +194,13 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - Prompt 评估
 - Horizon 队列监控
 - LLM 用量分析
+- 风控观察
 
 公开注册已开放，但不会授予管理员权限。后台统一使用 `User::isAdministrator()` 与 `access-admin` Gate；所有后台路由同时经过 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。Horizon 的 `viewHorizon` Gate 委托相同能力。训练内容正文查看由额外的 `review-training-content` Gate 控制。
 
-学员管理支持创建账号、发送或重发密码设置与邮箱验证邀请、管理员标记邮箱已验证。相关操作写入 `admin_audit_logs`。
+学员管理支持创建账号、发送或重发密码设置与邮箱验证邀请、管理员标记邮箱已验证、冻结和解冻异常账户。相关操作写入 `admin_audit_logs`；冻结/解冻也写入 `risk_events`。
+
+风控观察页 `/admin/risk-controls` 聚合 14 天内的高消耗用户、异常 IP 哈希、同设备批量账户和近期风险事件。页面只展示哈希摘要，不展示原始 IP、设备 ID 或学员正文。
 
 管理员通过以下命令授予或撤销：
 
@@ -324,13 +329,17 @@ sail artisan user:grant-admin user@example.com --revoke
 - `app/Actions/Fortify/CreateNewUser.php`
 - `app/Http/Middleware/ThrottlePublicRegistration.php`
 - `app/Http/Middleware/CaptureAcquisition.php`
-- `app/Services/Auth/TurnstileVerifier.php`
+- `app/Services/Auth/LocalCaptcha.php`
 - `app/Services/Auth/RegistrationEmailPolicy.php`
+- `app/Services/Risk/RiskControl.php`
+- `app/Models/RiskEvent.php`
+- `app/Http/Controllers/Admin/RiskControlController.php`
 - `app/Services/Training/TrainingUsageGuard.php`
 - `app/Services/Llm/LlmBudgetGuard.php`
 - `app/Models/LlmUsageLedger.php`
 - `app/Models/ProductEvent.php`
 - `resources/js/pages/auth/Register.vue`
+- `resources/js/pages/admin/risk/Index.vue`
 - `resources/js/pages/legal/Terms.vue`
 - `resources/js/pages/legal/Privacy.vue`
 - `resources/js/pages/legal/AiUsage.vue`
