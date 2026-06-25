@@ -27,4 +27,5 @@ yarn-error.log
 /.nova
 /.vscode
 /SPEC.md
+/.env.testing
 /.zed
