@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
 最后更新：2026-06-25
-当前分支：`feature/domestic-risk-controls`
+当前分支：`feature/safety-hold-enhancement`
 
 ## 文档职责
 
@@ -288,6 +288,24 @@ sail artisan user:grant-admin user@example.com --revoke
 - `resources/js/pages/admin/safety-keywords/Index.vue`
 - `resources/js/pages/admin/safety-keywords/Edit.vue`
 
+### 紧急联系与安全审查
+
+- `app/Models/EmergencyContact.php`
+- `app/Services/EmergencyContactService.php`
+- `app/Http/Controllers/Admin/EmergencyContactController.php`
+- `app/Http/Requests/Admin/StoreEmergencyContactRequest.php`
+- `app/Http/Requests/Admin/UpdateEmergencyContactRequest.php`
+- `database/seeders/EmergencyContactSeeder.php`
+- `resources/js/pages/admin/emergency-contacts/Index.vue`
+- `resources/js/pages/admin/emergency-contacts/Edit.vue`
+- `app/Models/SafetyReview.php`
+- `app/Http/Controllers/Admin/SafetyReviewController.php`
+- `app/Jobs/ClassifyTrainingRoundSafety.php` — 紧急判定时自动创建 SafetyReview
+- `resources/js/pages/admin/safety-reviews/Index.vue`
+- `resources/js/pages/admin/safety-reviews/Show.vue`
+- `tests/Feature/EmergencyContactAdminTest.php`
+- `tests/Feature/SafetyReviewTest.php`
+
 ### 队列与设置
 
 - `config/horizon.php`
@@ -381,22 +399,22 @@ sail artisan user:grant-admin user@example.com --revoke
 - `2026_06_24_022415_create_llm_budget_alerts_table.php`
 - `2026_06_24_104653_add_consent_versions_to_users_table.php`
 - `2026_06_24_105311_add_training_review_permission_to_users_table.php`
+- `2026_06_25_085850_create_risk_events_table.php`
+- `2026_06_25_085916_add_risk_controls_to_users_table.php`
+- `2026_06_25_115432_create_emergency_contacts_table.php`
+- `2026_06_25_160000_create_safety_reviews_table.php`
 
-本分支新增同意版本和训练内容审查权限迁移已在本地 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
+本分支新增迁移已在本地 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- 本分支相关 Pest：41 通过，306 断言
+- safety_hold 增强分支 Pest：305 通过，4 跳过，1 未完成，1780 断言
+- SafetyReviewTest：22 通过，138 断言
 - Laravel Pint：通过
-- Vue/TypeScript 类型检查：通过
-- Wayfinder 已在 Sail 内重新生成，包含 AI 使用说明、设置数据页和后台训练详情相关路由
+- Wayfinder 已在 Sail 内重新生成，包含紧急联系、安全审查相关路由
 - `schedule:list` 已确认每日 `training:prune-expired`
 - 本分支尚未重新运行 Larastan、ESLint、全量 Pest 或 Sail 前端生产构建
 - Vite 生产构建跳过 Wayfinder 插件自动生成；路由变更后继续按规则显式运行 `sail artisan wayfinder:generate --with-form --no-interaction`。
-
-配额设置、用量归属和 Provider 限流迁移已在本地 Sail MySQL 执行。
-
-本地 MySQL 已执行管理员与审计迁移，审计目标 ID 已修正为 ULID 兼容类型。迁移不会自动提升历史账号；当前本地数据库有 1 个管理员账号。
 
 已知构建警告：Rolldown 的 `INVALID_ANNOTATION` 来自 `node_modules/reka-ui/node_modules/@vueuse/core`。
 
@@ -408,6 +426,7 @@ sail artisan user:grant-admin user@example.com --revoke
 - 配置生产环境 Horizon 进程监控和告警。
 - 审查并处理当前 Guzzle 安全公告。
 - 后续仍可补充 Prompt 评估记录、长期 LLM ledger 汇总和产品分析事件的分级保留策略。
+- **本分支后续 Commit**：Commit 3（误判申诉与恢复机制）、Commit 4（地区配置可扩展性）。
 
 ## 新对话交接步骤
 
