@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ActivatePromptTemplateController;
 use App\Http\Controllers\Admin\ArchivePromptTemplateController;
 use App\Http\Controllers\Admin\DeletePromptTemplateController;
+use App\Http\Controllers\Admin\EmergencyContactController;
 use App\Http\Controllers\Admin\FreezeLearnerController;
 use App\Http\Controllers\Admin\InviteLearnerController;
 use App\Http\Controllers\Admin\LearnerController;
@@ -141,6 +142,19 @@ Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::cl
     Route::post('admin/safety-keywords/regenerate', RegenerateSafetyKeywordsController::class)
         ->middleware('throttle:5,1')
         ->name('admin.safety-keywords.regenerate');
+
+    Route::get('admin/emergency-contacts', [EmergencyContactController::class, 'index'])
+        ->name('admin.emergency-contacts.index');
+    Route::get('admin/emergency-contacts/create', [EmergencyContactController::class, 'create'])
+        ->name('admin.emergency-contacts.create');
+    Route::post('admin/emergency-contacts', [EmergencyContactController::class, 'store'])
+        ->name('admin.emergency-contacts.store');
+    Route::get('admin/emergency-contacts/{emergencyContact}/edit', [EmergencyContactController::class, 'edit'])
+        ->name('admin.emergency-contacts.edit');
+    Route::patch('admin/emergency-contacts/{emergencyContact}', [EmergencyContactController::class, 'update'])
+        ->name('admin.emergency-contacts.update');
+    Route::delete('admin/emergency-contacts/{emergencyContact}', [EmergencyContactController::class, 'destroy'])
+        ->name('admin.emergency-contacts.destroy');
 
     Route::get('llm-providers', [LlmProviderController::class, 'index'])->name('llm-providers.index');
     Route::post('llm-providers', [LlmProviderController::class, 'store'])

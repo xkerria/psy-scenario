@@ -11,6 +11,7 @@ import {
     Gauge,
     LayoutGrid,
     MessagesSquare,
+    Phone,
     Settings2,
     ShieldCheck,
     ShieldAlert,
@@ -35,6 +36,7 @@ import { index as llmUsageIndex } from '@/routes/admin/llm-usage';
 import { index as promptEvaluationsIndex } from '@/routes/admin/prompt-evaluations';
 import { index as promptTemplatesIndex } from '@/routes/admin/prompt-templates';
 import { index as safetyKeywordsIndex } from '@/routes/admin/safety-keywords';
+import { index as emergencyContactsIndex } from '@/routes/admin/emergency-contacts';
 import { index as riskControlsIndex } from '@/routes/admin/risk-controls';
 import { index as trainingSessionsIndex } from '@/routes/admin/training-sessions';
 import { edit as usageControlsEdit } from '@/routes/admin/usage-controls';
@@ -95,6 +97,11 @@ const mainNavItems: NavItem[] = [
         title: '安全关键词',
         href: safetyKeywordsIndex(),
         icon: ShieldCheck,
+    },
+    {
+        title: '紧急联系',
+        href: emergencyContactsIndex(),
+        icon: Phone,
     },
     {
         title: '风控观察',

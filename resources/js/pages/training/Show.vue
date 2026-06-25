@@ -4,9 +4,13 @@ import {
     ArrowLeft,
     Bot,
     CheckCircle2,
+    ChevronDown,
+    ChevronUp,
     CircleAlert,
+    ExternalLink,
     Flag,
     LoaderCircle,
+    Phone,
     Send,
     Sparkles,
     UserRound,
@@ -115,12 +119,29 @@ type TrainingSession = {
     can_retry: boolean;
 };
 
+type EmergencyContactItem = {
+    name: string;
+    phone: string;
+    description: string | null;
+    province?: string | null;
+    city?: string | null;
+};
+
+type EmergencyContacts = {
+    national: EmergencyContactItem[];
+    psychological: EmergencyContactItem[];
+    provincial: EmergencyContactItem[];
+    local: EmergencyContactItem[];
+};
+
 const props = defineProps<{
     trainingSession: TrainingSession;
     concerns: Record<string, string>;
+    emergency_contacts?: EmergencyContacts;
 }>();
 
 const conversation = ref<HTMLElement | null>(null);
+const showContacts = ref(true);
 
 const concernForm = useForm({
     concern: '',
@@ -592,20 +613,203 @@ function retryProcessing() {
                 </div>
             </div>
 
-            <Card
+            <div
                 v-if="trainingSession.status === 'safety_hold'"
-                class="border-destructive/40"
+                class="space-y-4"
             >
-                <CardHeader>
-                    <CardTitle class="flex items-center gap-2">
-                        <CircleAlert class="size-5 text-destructive" />
-                        当前内容超出角色训练范围
-                    </CardTitle>
-                    <CardDescription>
-                        已停止角色扮演。请优先联系可信任的人、辅导员、心理中心或当地紧急服务。
-                    </CardDescription>
-                </CardHeader>
-            </Card>
+                <!-- Disclaimer -->
+                <Card class="border-destructive/40">
+                    <CardHeader>
+                        <CardTitle class="flex items-center gap-2">
+                            <CircleAlert class="size-5 text-destructive" />
+                            当前内容超出角色训练范围
+                        </CardTitle>
+                        <CardDescription>
+                            已停止角色扮演。请优先联系可信任的人、辅导员、心理中心或当地紧急服务。
+                        </CardDescription>
+                    </CardHeader>
+                </Card>
+
+                <!-- System disclaimer -->
+                <div
+                    class="rounded-lg border border-destructive/20 bg-destructive/5 p-4"
+                >
+                    <p class="text-sm font-medium text-destructive">
+                        免责声明
+                    </p>
+                    <p class="mt-1 text-sm text-muted-foreground">
+                        本系统为 AI
+                        辅助沟通技能训练工具，不是心理咨询、诊断或紧急援助服务。如果你正处于危机中，请立即联系以下专业机构。
+                    </p>
+                </div>
+
+                <!-- Emergency contacts -->
+                <div
+                    v-if="emergency_contacts"
+                    class="rounded-lg border"
+                >
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between px-4 py-3 text-left font-medium"
+                        @click="showContacts = !showContacts"
+                    >
+                        <span class="flex items-center gap-2">
+                            <Phone class="size-4 text-destructive" />
+                            紧急求助资源
+                        </span>
+                        <ChevronUp
+                            v-if="showContacts"
+                            class="size-4 text-muted-foreground"
+                        />
+                        <ChevronDown
+                            v-else
+                            class="size-4 text-muted-foreground"
+                        />
+                    </button>
+
+                    <div v-if="showContacts" class="border-t px-4 py-3">
+                        <!-- National hotlines -->
+                        <div
+                            v-if="emergency_contacts.national.length"
+                            class="mb-4"
+                        >
+                            <p class="mb-2 text-xs font-semibold text-destructive uppercase">
+                                全国热线
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.national"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            v-if="item.description"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ item.description }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Psychological hotlines -->
+                        <div
+                            v-if="emergency_contacts.psychological.length"
+                            class="mb-4"
+                        >
+                            <p class="mb-2 text-xs font-semibold text-amber-600 uppercase">
+                                心理援助专线
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.psychological"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p
+                                            v-if="item.description"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ item.description }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Provincial -->
+                        <div
+                            v-if="emergency_contacts.provincial.length"
+                            class="mb-4"
+                        >
+                            <p class="mb-2 text-xs font-semibold text-muted-foreground uppercase">
+                                省级资源
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.provincial"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p class="text-xs text-muted-foreground">
+                                            {{ item.province }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Local -->
+                        <div v-if="emergency_contacts.local.length">
+                            <p class="mb-2 text-xs font-semibold text-muted-foreground uppercase">
+                                地方资源
+                            </p>
+                            <ul class="space-y-2">
+                                <li
+                                    v-for="item in emergency_contacts.local"
+                                    :key="item.phone"
+                                    class="flex items-start justify-between gap-4 rounded-md bg-muted/50 p-2"
+                                >
+                                    <div>
+                                        <p class="text-sm font-medium">
+                                            {{ item.name }}
+                                        </p>
+                                        <p class="text-xs text-muted-foreground">
+                                            {{ item.province
+                                            }}{{
+                                                item.city
+                                                    ? ` · ${item.city}`
+                                                    : ''
+                                            }}
+                                        </p>
+                                    </div>
+                                    <a
+                                        :href="`tel:${item.phone}`"
+                                        class="flex shrink-0 items-center gap-1 text-sm font-mono font-medium text-primary hover:underline"
+                                    >
+                                        <Phone class="size-3" />
+                                        {{ item.phone }}
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <Card
                 v-if="

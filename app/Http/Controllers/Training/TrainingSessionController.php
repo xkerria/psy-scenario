@@ -10,6 +10,7 @@ use App\Models\TrainingRound;
 use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Models\TrainingSetting;
+use App\Services\EmergencyContactService;
 use App\Services\Training\TrainingUsageGuard;
 use App\Services\Training\TrainingUsageSummary;
 use App\Support\Training\DormitoryTrainingContent;
@@ -103,16 +104,23 @@ class TrainingSessionController extends Controller
         Request $request,
         TrainingSession $trainingSession,
         RecoverStaleTrainingSession $recoverStaleTrainingSession,
+        EmergencyContactService $emergencyContactService,
     ): Response {
         Gate::authorize('view', $trainingSession);
 
         $trainingSession = $recoverStaleTrainingSession($trainingSession);
         $trainingSession->load(['topic', 'scenario', 'rounds']);
 
-        return Inertia::render('training/Show', [
+        $props = [
             'trainingSession' => $this->serializeTrainingSession($trainingSession),
             'concerns' => DormitoryTrainingContent::concerns(),
-        ]);
+        ];
+
+        if ($trainingSession->status === TrainingSession::STATUS_SAFETY_HOLD) {
+            $props['emergency_contacts'] = $emergencyContactService->getByRegion();
+        }
+
+        return Inertia::render('training/Show', $props);
     }
 
     private function visitorId(Request $request): string

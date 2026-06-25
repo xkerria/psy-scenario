@@ -24,5 +24,6 @@ class DatabaseSeeder extends Seeder
 
         $this->call(PromptTemplateSeeder::class);
         $this->call(PromptTestCaseSeeder::class);
+        $this->call(EmergencyContactSeeder::class);
     }
 }
