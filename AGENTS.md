@@ -1,8 +1,8 @@
 # 文档职责与项目交接
 
-| 文件 | 角色 | 类比 |
-|---|---|---|
-| `AGENTS.md` | **怎么做**：跨对话稳定生效的规则、约束和开发规范 | 交通法规 |
+| 文件                 | 角色                                                               | 类比     |
+| -------------------- | ------------------------------------------------------------------ | -------- |
+| `AGENTS.md`          | **怎么做**：跨对话稳定生效的规则、约束和开发规范                   | 交通法规 |
 | `PROJECT-CONTEXT.md` | **做了什么、当前在哪里、接下来做什么**：随工作演进的状态与交接摘要 | 行车日志 |
 
 - 本文件是项目规则的唯一权威来源。稳定规则不得复制到 `PROJECT-CONTEXT.md` 中形成第二份定义。
@@ -30,10 +30,10 @@
 
 - 做大模块计划时，按**需求/功能**将工作切分为多个提交，**不得按项目代码分层**（如"Models 层提交"、"Controllers 层提交"、"前端提交"等）。每个提交是一个完整的功能切片。
 - 每个提交必须满足以下四个条件，缺一不可：
-  1. **可测试**——能编写针对该功能切片的测试。
-  2. **测试通过**——运行测试不失败。
-  3. **不破坏项目**——不影响整个项目的正常构建和运行。
-  4. **可单独合入**——提交可以独立合入主分支，不依赖后续提交才能正常工作。
+    1. **可测试**——能编写针对该功能切片的测试。
+    2. **测试通过**——运行测试不失败。
+    3. **不破坏项目**——不影响整个项目的正常构建和运行。
+    4. **可单独合入**——提交可以独立合入主分支，不依赖后续提交才能正常工作。
 - 计划阶段必须明确每个提交的功能边界、涉及文件和验证方式，写入计划文件。
 
 ---
@@ -170,29 +170,29 @@
 
 本应用是一个 Laravel 应用，以下是主要的 Laravel 生态包及版本。你需要精通所有这些包，并严格遵守对应的版本。
 
-| 包名 | 版本 |
-|------|------|
-| php | 8.5 |
-| laravel/framework | v13 |
-| inertiajs/inertia-laravel | v3 |
-| laravel/fortify | v1 |
-| laravel/horizon | v5 |
-| laravel/prompts | v0 |
-| laravel/wayfinder | v0 |
-| larastan/larastan | v3 |
-| laravel/boost | v2 |
-| laravel/mcp | v0 |
-| laravel/pail | v1 |
-| laravel/pint | v1 |
-| laravel/sail | v1 |
-| pestphp/pest | v4 |
-| phpunit/phpunit | v12 |
-| @inertiajs/vue3 | v3 |
-| tailwindcss | v4 |
-| vue | v3 |
-| @laravel/vite-plugin-wayfinder | v0 |
-| eslint | v9 |
-| prettier | v3 |
+| 包名                           | 版本 |
+| ------------------------------ | ---- |
+| php                            | 8.5  |
+| laravel/framework              | v13  |
+| inertiajs/inertia-laravel      | v3   |
+| laravel/fortify                | v1   |
+| laravel/horizon                | v5   |
+| laravel/prompts                | v0   |
+| laravel/wayfinder              | v0   |
+| larastan/larastan              | v3   |
+| laravel/boost                  | v2   |
+| laravel/mcp                    | v0   |
+| laravel/pail                   | v1   |
+| laravel/pint                   | v1   |
+| laravel/sail                   | v1   |
+| pestphp/pest                   | v4   |
+| phpunit/phpunit                | v12  |
+| @inertiajs/vue3                | v3   |
+| tailwindcss                    | v4   |
+| vue                            | v3   |
+| @laravel/vite-plugin-wayfinder | v0   |
+| eslint                         | v9   |
+| prettier                       | v3   |
 
 ## 技能激活
 
@@ -226,8 +226,12 @@
 # Laravel Boost 工具
 
 - Laravel Boost 是一个 MCP 服务器，提供专为本应用设计的工具。优先使用 Boost 工具而非手动替代方案（如 shell 命令或文件读取）。
-- 使用 `database-query` 执行只读 SQL 查询，而不是在 Tinker 中写原始 SQL。
 - 使用 `database-schema` 在编写迁移或模型之前检查表结构。
+- **在本项目 Sail 环境中，始终使用以下两种方式执行只读 SQL 查询**，禁止使用 `database-query` MCP 工具（会超时）：
+    ```bash
+    ./vendor/bin/sail mysql <<< "SELECT * FROM users LIMIT 5;"
+    echo "SELECT * FROM users LIMIT 5;" | ./vendor/bin/sail mysql
+    ```
 - 使用 `get-absolute-url` 获取项目 URL 的正确协议、域名和端口。向用户分享 URL 前务必使用此工具。
 - 使用 `browser-logs` 读取浏览器日志、错误和异常。仅近期日志有用，忽略旧条目。
 
@@ -255,7 +259,7 @@
 
 - 在应用上下文中执行 PHP 进行调试和测试。未经用户批准不要创建模型，优先使用带工厂的测试。优先使用已有的 Artisan 命令而非自定义 Tinker 代码。
 - 始终使用单引号防止 shell 展开：`php artisan tinker --execute 'Your::code();'`
-  - PHP 内部字符串使用双引号：`php artisan tinker --execute 'User::where("active", true)->count();'`
+    - PHP 内部字符串使用双引号：`php artisan tinker --execute 'User::where("active", true)->count();'`
 
 ---
 
