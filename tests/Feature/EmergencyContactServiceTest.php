@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\EmergencyContact;
+use App\Models\RegionConfig;
 use App\Services\EmergencyContactService;
 use Illuminate\Support\Facades\Cache;
 
@@ -62,9 +63,30 @@ beforeEach(function (): void {
     ]);
 });
 
+/**
+ * 获取迁移中预置的 cn 地区配置。
+ */
+function cnRegionConfig(): RegionConfig
+{
+    return RegionConfig::query()->where('code', 'cn')->firstOrFail();
+}
+
+/**
+ * 创建美国地区配置（无联系人数据）。
+ */
+function usRegionConfig(): RegionConfig
+{
+    return RegionConfig::query()->create([
+        'code' => 'us',
+        'name' => 'United States',
+        'locale' => 'en_US',
+        'is_active' => true,
+    ]);
+}
+
 test('getByRegion returns contacts grouped by type', function (): void {
-    $service = new EmergencyContactService;
-    $result = $service->getByRegion('cn');
+    $service = app(EmergencyContactService::class);
+    $result = $service->getByRegion(cnRegionConfig());
 
     expect($result)->toBeArray()
         ->toHaveKeys(['national', 'psychological', 'provincial', 'local']);
@@ -87,16 +109,16 @@ test('getByRegion returns contacts grouped by type', function (): void {
 });
 
 test('getByRegion excludes inactive contacts', function (): void {
-    $service = new EmergencyContactService;
-    $result = $service->getByRegion('cn');
+    $service = app(EmergencyContactService::class);
+    $result = $service->getByRegion(cnRegionConfig());
 
     $allNames = collect($result)->flatten(1)->pluck('name');
     expect($allNames)->not->toContain('停用热线');
 });
 
 test('getByRegion returns empty groups for region with no contacts', function (): void {
-    $service = new EmergencyContactService;
-    $result = $service->getByRegion('us');
+    $service = app(EmergencyContactService::class);
+    $result = $service->getByRegion(usRegionConfig());
 
     expect($result['national'])->toBeEmpty()
         ->and($result['psychological'])->toBeEmpty()
@@ -105,24 +127,36 @@ test('getByRegion returns empty groups for region with no contacts', function ()
 });
 
 test('getByRegion caches results', function (): void {
-    $service = new EmergencyContactService;
+    $service = app(EmergencyContactService::class);
+    $region = cnRegionConfig();
 
-    $result1 = $service->getByRegion('cn');
-    $result2 = $service->getByRegion('cn');
+    $result1 = $service->getByRegion($region);
+    $result2 = $service->getByRegion($region);
 
     expect($result1)->toBe($result2);
     expect(Cache::driver()->has('emergency_contacts:grouped:cn'))->toBeTrue();
 });
 
 test('forgetCache clears the cache', function (): void {
-    $service = new EmergencyContactService;
+    $service = app(EmergencyContactService::class);
 
     // 触发缓存
-    $service->getByRegion('cn');
+    $service->getByRegion(cnRegionConfig());
     expect(Cache::driver()->has('emergency_contacts:grouped:cn'))->toBeTrue();
 
     // 清除缓存
     $service->forgetCache('cn');
     expect(Cache::driver()->has('emergency_contacts:grouped:cn'))->toBeFalse();
     expect(Cache::driver()->has('emergency_contacts:region:cn'))->toBeFalse();
+});
+
+test('getByRegion uses default region when null passed', function (): void {
+    $service = app(EmergencyContactService::class);
+
+    // 不传 region，使用默认 cn 地区
+    $result = $service->getByRegion(null);
+
+    expect($result)->toBeArray()
+        ->toHaveKeys(['national', 'psychological', 'provincial', 'local']);
+    expect($result['national'])->not->toBeEmpty();
 });

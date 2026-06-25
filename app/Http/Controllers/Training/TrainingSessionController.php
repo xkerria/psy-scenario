@@ -12,6 +12,7 @@ use App\Models\TrainingScenario;
 use App\Models\TrainingSession;
 use App\Models\TrainingSetting;
 use App\Services\EmergencyContactService;
+use App\Services\RegionConfigService;
 use App\Services\Training\TrainingUsageGuard;
 use App\Services\Training\TrainingUsageSummary;
 use App\Support\Training\DormitoryTrainingContent;
@@ -106,6 +107,7 @@ class TrainingSessionController extends Controller
         TrainingSession $trainingSession,
         RecoverStaleTrainingSession $recoverStaleTrainingSession,
         EmergencyContactService $emergencyContactService,
+        RegionConfigService $regionConfigService,
     ): Response {
         Gate::authorize('view', $trainingSession);
 
@@ -118,7 +120,8 @@ class TrainingSessionController extends Controller
         ];
 
         if ($trainingSession->status === TrainingSession::STATUS_SAFETY_HOLD) {
-            $props['emergency_contacts'] = $emergencyContactService->getByRegion();
+            $region = $regionConfigService->detectRegion($request);
+            $props['emergency_contacts'] = $emergencyContactService->getByRegion($region);
 
             $safetyReview = SafetyReview::query()
                 ->where('training_session_id', $trainingSession->id)

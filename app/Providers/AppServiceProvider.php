@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Contracts\EmergencyContactProvider;
 use App\Contracts\TrainingFeedbackGenerator;
 use App\Models\LlmProvider;
 use App\Models\TrainingSetting;
 use App\Models\User;
+use App\Services\EmergencyContact\ChinaEmergencyContactProvider;
 use App\Services\Prompt\GoalsEvaluator;
 use App\Services\Prompt\PromptTypeEvaluatorRegistry;
 use App\Services\Prompt\ReportEvaluator;
@@ -45,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(TrainingFeedbackGenerator::class, LlmTrainingFeedbackGenerator::class);
+        $this->app->bind(EmergencyContactProvider::class, ChinaEmergencyContactProvider::class);
 
         $this->app->tag(self::EVALUATORS, 'prompt-type-evaluators');
         $this->app->singleton(PromptTypeEvaluatorRegistry::class, function (Application $app): PromptTypeEvaluatorRegistry {

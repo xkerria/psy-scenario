@@ -2,68 +2,34 @@
 
 namespace App\Services;
 
+use App\Contracts\EmergencyContactProvider;
 use App\Models\EmergencyContact;
+use App\Models\RegionConfig;
 use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Support\Facades\Cache;
 
 final class EmergencyContactService
 {
+    public function __construct(
+        private readonly EmergencyContactProvider $provider,
+    ) {}
+
     /**
      * 获取指定地区的紧急联系方式，按类型分组。
      *
-     * @return array{national: list<array{name: string, phone: string, description: string|null}>, psychological: list<array{name: string, phone: string, description: string|null}>, provincial: list<array{name: string, phone: string, description: string|null}>, local: list<array{name: string, phone: string, description: string|null}>}
+     * @return array{national: list<array{name: string, phone: string, description: string|null}>, psychological: list<array{name: string, phone: string, description: string|null}>, provincial: list<array{name: string, phone: string, province: string|null, description: string|null}>, local: list<array{name: string, phone: string, province: string|null, city: string|null, description: string|null}>}
      */
-    public function getByRegion(string $region = EmergencyContact::REGION_CN): array
+    public function getByRegion(?RegionConfig $region = null): array
     {
+        $region ??= app(RegionConfigService::class)->getDefaultRegion();
+
         /** @var CacheRepository $cache */
         $cache = Cache::driver();
 
-        return $cache->remember("emergency_contacts:grouped:{$region}", now()->addMinutes(30), function () use ($region): array {
-            $contacts = EmergencyContact::query()
-                ->where('region', $region)
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->get();
+        $cacheTtl = (int) config('emergency.cache_ttl', 1800);
 
-            return [
-                'national' => $contacts->where('type', EmergencyContact::TYPE_HOTLINE)
-                    ->map(fn (EmergencyContact $c): array => [
-                        'name' => $c->name,
-                        'phone' => $c->phone,
-                        'description' => $c->description,
-                    ])
-                    ->values()
-                    ->all(),
-                'psychological' => $contacts->where('type', EmergencyContact::TYPE_PSYCHOLOGICAL)
-                    ->map(fn (EmergencyContact $c): array => [
-                        'name' => $c->name,
-                        'phone' => $c->phone,
-                        'description' => $c->description,
-                    ])
-                    ->values()
-                    ->all(),
-                'provincial' => $contacts->where('type', EmergencyContact::TYPE_MEDICAL)
-                    ->filter(fn (EmergencyContact $c): bool => $c->province !== null && $c->city === null)
-                    ->map(fn (EmergencyContact $c): array => [
-                        'name' => $c->name,
-                        'phone' => $c->phone,
-                        'province' => $c->province,
-                        'description' => $c->description,
-                    ])
-                    ->values()
-                    ->all(),
-                'local' => $contacts->where('type', EmergencyContact::TYPE_MEDICAL)
-                    ->filter(fn (EmergencyContact $c): bool => $c->city !== null)
-                    ->map(fn (EmergencyContact $c): array => [
-                        'name' => $c->name,
-                        'phone' => $c->phone,
-                        'province' => $c->province,
-                        'city' => $c->city,
-                        'description' => $c->description,
-                    ])
-                    ->values()
-                    ->all(),
-            ];
+        return $cache->remember("emergency_contacts:grouped:{$region->code}", $cacheTtl, function () use ($region): array {
+            return $this->provider->getContacts($region);
         });
     }
 
