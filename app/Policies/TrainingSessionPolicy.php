@@ -17,7 +17,7 @@ class TrainingSessionPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->hasVerifiedEmail();
+        return $user->hasVerifiedEmail() && ! $user->isFrozen();
     }
 
     /**
@@ -25,7 +25,7 @@ class TrainingSessionPolicy
      */
     public function view(User $user, TrainingSession $trainingSession): bool
     {
-        return $user->hasVerifiedEmail() && $trainingSession->user_id === $user->id;
+        return $user->hasVerifiedEmail() && ! $user->isFrozen() && $trainingSession->user_id === $user->id;
     }
 
     /**
@@ -33,7 +33,7 @@ class TrainingSessionPolicy
      */
     public function create(User $user): bool
     {
-        return $user->hasVerifiedEmail();
+        return $user->hasVerifiedEmail() && ! $user->isFrozen();
     }
 
     /**

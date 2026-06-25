@@ -26,7 +26,9 @@ test('registration stores utm attribution and records funnel events', function (
         'password_confirmation' => 'StrongPassword123!',
         'terms_accepted' => true,
         'privacy_accepted' => true,
-        'turnstile_token' => '',
+        'ai_usage_accepted' => true,
+        'training_disclaimer_accepted' => true,
+        'captcha_answer' => '',
     ])->assertRedirect(route('verification.notice'));
 
     $user = User::query()->where('email', 'analytics@example.com')->sole();

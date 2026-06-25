@@ -10,7 +10,9 @@ test('public registration always creates a non administrator', function () {
         'password_confirmation' => 'StrongPassword123!',
         'terms_accepted' => true,
         'privacy_accepted' => true,
-        'turnstile_token' => '',
+        'ai_usage_accepted' => true,
+        'training_disclaimer_accepted' => true,
+        'captcha_answer' => '',
     ])->assertRedirect(route('verification.notice'));
 
     expect(User::query()->where('email', 'member@example.com')->sole()->isAdministrator())

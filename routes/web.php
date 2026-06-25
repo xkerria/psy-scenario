@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ActivatePromptTemplateController;
 use App\Http\Controllers\Admin\ArchivePromptTemplateController;
 use App\Http\Controllers\Admin\DeletePromptTemplateController;
+use App\Http\Controllers\Admin\FreezeLearnerController;
 use App\Http\Controllers\Admin\InviteLearnerController;
 use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LlmModeController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Admin\PromptTemplateController as AdminPromptTemplateCo
 use App\Http\Controllers\Admin\PromptTemplateEvaluationController;
 use App\Http\Controllers\Admin\RegenerateSafetyKeywordsController;
 use App\Http\Controllers\Admin\RestorePromptTemplateController;
+use App\Http\Controllers\Admin\RiskControlController;
 use App\Http\Controllers\Admin\SafetyKeywordController;
 use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
 use App\Http\Controllers\Admin\UsageControlController;
@@ -31,6 +33,7 @@ use App\Http\Controllers\Training\TrainingSessionController;
 use App\Http\Controllers\Training\TrainingSessionGoalController;
 use App\Http\Controllers\TrainingSettingController;
 use App\Http\Middleware\AuditAdminRequest;
+use App\Http\Middleware\VerifyLocalCaptcha;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
@@ -50,7 +53,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('training/sessions', [TrainingSessionController::class, 'index'])
         ->name('training.sessions.index');
     Route::post('training/sessions', [TrainingSessionController::class, 'store'])
-        ->middleware('throttle:20,1')
+        ->middleware([VerifyLocalCaptcha::class, 'throttle:training-session-create'])
         ->name('training.sessions.store');
     Route::get('training/sessions/{trainingSession}', [TrainingSessionController::class, 'show'])
         ->name('training.sessions.show');
@@ -61,7 +64,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:20,1')
         ->name('training.sessions.goal');
     Route::post('training/sessions/{trainingSession}/rounds', [TrainingRoundController::class, 'store'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:training-round-submit')
         ->name('training.sessions.rounds.store');
     Route::post('training/sessions/{trainingSession}/stop', StopTrainingSessionController::class)
         ->middleware('throttle:10,1')
@@ -93,6 +96,12 @@ Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::cl
         ->name('admin.learners.invite');
     Route::post('admin/learners/{learner}/verify-email', VerifyLearnerEmailController::class)
         ->name('admin.learners.verify-email');
+    Route::patch('admin/learners/{learner}/freeze', FreezeLearnerController::class)
+        ->middleware('throttle:20,1')
+        ->name('admin.learners.freeze');
+
+    Route::get('admin/risk-controls', RiskControlController::class)
+        ->name('admin.risk-controls.index');
 
     Route::get('admin/prompt-evaluations', [AdminPromptEvaluationController::class, 'index'])
         ->name('admin.prompt-evaluations.index');

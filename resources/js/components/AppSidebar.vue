@@ -13,6 +13,7 @@ import {
     MessagesSquare,
     Settings2,
     ShieldCheck,
+    ShieldAlert,
     Users,
 } from '@lucide/vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -34,6 +35,7 @@ import { index as llmUsageIndex } from '@/routes/admin/llm-usage';
 import { index as promptEvaluationsIndex } from '@/routes/admin/prompt-evaluations';
 import { index as promptTemplatesIndex } from '@/routes/admin/prompt-templates';
 import { index as safetyKeywordsIndex } from '@/routes/admin/safety-keywords';
+import { index as riskControlsIndex } from '@/routes/admin/risk-controls';
 import { index as trainingSessionsIndex } from '@/routes/admin/training-sessions';
 import { edit as usageControlsEdit } from '@/routes/admin/usage-controls';
 import { index as llmProvidersIndex } from '@/routes/llm-providers';
@@ -93,6 +95,11 @@ const mainNavItems: NavItem[] = [
         title: '安全关键词',
         href: safetyKeywordsIndex(),
         icon: ShieldCheck,
+    },
+    {
+        title: '风控观察',
+        href: riskControlsIndex(),
+        icon: ShieldAlert,
     },
     {
         title: '队列监控',

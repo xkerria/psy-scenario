@@ -27,6 +27,8 @@ class LearnerController extends Controller
                 'registration_source' => $learner->registration_source,
                 'email_verified_at' => $learner->email_verified_at?->toISOString(),
                 'invited_at' => $learner->invited_at?->toISOString(),
+                'frozen_at' => $learner->frozen_at?->toISOString(),
+                'frozen_reason' => $learner->frozen_reason,
                 'training_sessions_count' => $learner->training_sessions_count,
                 'created_at' => $learner->created_at?->toISOString(),
             ]);
@@ -46,6 +48,10 @@ class LearnerController extends Controller
                 'active' => User::query()
                     ->where('is_admin', false)
                     ->whereHas('trainingSessions')
+                    ->count(),
+                'frozen' => User::query()
+                    ->where('is_admin', false)
+                    ->whereNotNull('frozen_at')
                     ->count(),
             ],
         ]);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\ThrottlePublicRegistration;
+use App\Http\Middleware\VerifyLocalCaptcha;
 use Laravel\Fortify\Features;
 
 return [
@@ -107,7 +108,7 @@ return [
     |
     */
 
-    'middleware' => ['web', ThrottlePublicRegistration::class],
+    'middleware' => ['web', ThrottlePublicRegistration::class, VerifyLocalCaptcha::class],
 
     /*
     |--------------------------------------------------------------------------

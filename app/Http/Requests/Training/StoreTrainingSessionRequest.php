@@ -26,7 +26,11 @@ class StoreTrainingSessionRequest extends FormRequest
     {
         return [
             'scenario_id' => ['required', 'ulid', Rule::exists('training_scenarios', 'id')],
-            'consent_accepted' => ['accepted'],
+            'captcha_answer' => [
+                config('registration.captcha.enabled') ? 'required' : 'nullable',
+                'string',
+                'max:20',
+            ],
         ];
     }
 }

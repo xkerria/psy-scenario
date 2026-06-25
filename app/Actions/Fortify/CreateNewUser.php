@@ -7,7 +7,7 @@ use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
 use App\Services\Auth\RegistrationEmailPolicy;
-use App\Services\Auth\TurnstileVerifier;
+use App\Services\Risk\RiskControl;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
@@ -17,7 +17,7 @@ class CreateNewUser implements CreatesNewUsers
 
     public function __construct(
         private readonly RegistrationEmailPolicy $registrationEmailPolicy,
-        private readonly TurnstileVerifier $turnstileVerifier,
+        private readonly RiskControl $riskControl,
         private readonly RecordProductEvent $recordProductEvent,
     ) {}
 
@@ -34,17 +34,15 @@ class CreateNewUser implements CreatesNewUsers
             'terms_accepted' => ['accepted'],
             'privacy_accepted' => ['accepted'],
             'ai_usage_accepted' => ['accepted'],
-            'turnstile_token' => [
-                config('registration.turnstile.enabled') ? 'required' : 'nullable',
+            'training_disclaimer_accepted' => ['accepted'],
+            'captcha_answer' => [
+                config('registration.captcha.enabled') ? 'required' : 'nullable',
                 'string',
+                'max:20',
             ],
         ])->validate();
 
         $this->registrationEmailPolicy->validate($input['email']);
-        $this->turnstileVerifier->verify(
-            $input['turnstile_token'] ?? null,
-            request()->ip(),
-        );
 
         $acquisition = request()->session()->get('acquisition', []);
 
@@ -79,6 +77,8 @@ class CreateNewUser implements CreatesNewUsers
             user: $user,
             request: request(),
         );
+
+        $this->riskControl->recordRegistrationDevice($user, request());
 
         return $user;
     }
