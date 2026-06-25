@@ -6,7 +6,7 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
     plugins: [
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.ts'],
@@ -27,8 +27,14 @@ export default defineConfig({
                 },
             },
         }),
-        wayfinder({
-            formVariants: true,
-        }),
+        ...(command === 'build'
+            ? []
+            : [
+                  wayfinder({
+                      formVariants: true,
+                      command:
+                          'php artisan wayfinder:generate --no-interaction',
+                  }),
+              ]),
     ],
-});
+}));

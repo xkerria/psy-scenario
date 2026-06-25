@@ -16,6 +16,9 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    ->beforeEach(function (): void {
+        config()->set('registration.captcha.enabled', false);
+    })
     ->in('Feature');
 
 /*
@@ -47,4 +50,14 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+function captchaSession(string $purpose, string $answer = '4'): array
+{
+    return [
+        "local_captcha.{$purpose}" => [
+            'answer' => $answer,
+            'expires_at' => now()->addMinutes(10)->timestamp,
+        ],
+    ];
 }

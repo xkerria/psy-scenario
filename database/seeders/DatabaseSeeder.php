@@ -21,5 +21,9 @@ class DatabaseSeeder extends Seeder
             'name' => 'Test User',
             'email' => 'test@example.com',
         ]);
+
+        $this->call(PromptTemplateSeeder::class);
+        $this->call(PromptTestCaseSeeder::class);
+        $this->call(EmergencyContactSeeder::class);
     }
 }

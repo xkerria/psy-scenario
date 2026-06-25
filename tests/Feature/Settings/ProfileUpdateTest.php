@@ -1,5 +1,9 @@
 <?php
 
+use App\Actions\Training\EnsureDefaultTrainingCatalog;
+use App\Models\LlmUsageLedger;
+use App\Models\TrainingRound;
+use App\Models\TrainingSession;
 use App\Models\User;
 
 test('profile page is displayed', function () {
@@ -52,6 +56,32 @@ test('email verification status is unchanged when the email address is unchanged
 
 test('user can delete their account', function () {
     $user = User::factory()->create();
+    $topic = app(EnsureDefaultTrainingCatalog::class)();
+    $scenario = $topic->scenarios()->firstOrFail();
+    $trainingSession = TrainingSession::query()->create([
+        'user_id' => $user->id,
+        'visitor_id' => (string) str()->ulid(),
+        'training_topic_id' => $topic->id,
+        'training_scenario_id' => $scenario->id,
+        'delete_token_hash' => hash('sha256', 'profile-delete-token'),
+        'status' => TrainingSession::STATUS_COMPLETED,
+        'concern' => 'privacy',
+        'goal' => 'state_boundary',
+        'safety_level' => 'normal',
+        'max_rounds' => 5,
+        'expires_at' => now()->addDays(30),
+    ]);
+    $round = $trainingSession->rounds()->create([
+        'round_number' => 1,
+        'status' => TrainingRound::STATUS_COMPLETED,
+        'user_message' => '注销时删除这条训练消息。',
+        'roleplay_response' => '注销时删除这条角色回复。',
+    ]);
+    $ledger = LlmUsageLedger::factory()->create([
+        'user_id' => $user->id,
+        'training_session_id' => $trainingSession->id,
+        'training_round_id' => $round->id,
+    ]);
 
     $response = $this
         ->actingAs($user)
@@ -65,6 +95,14 @@ test('user can delete their account', function () {
 
     $this->assertGuest();
     expect($user->fresh())->toBeNull();
+    $this->assertModelMissing($trainingSession);
+    $this->assertModelMissing($round);
+
+    $ledger->refresh();
+
+    expect($ledger->user_id)->toBeNull()
+        ->and($ledger->training_session_id)->toBeNull()
+        ->and($ledger->training_round_id)->toBeNull();
 });
 
 test('correct password must be provided to delete account', function () {
