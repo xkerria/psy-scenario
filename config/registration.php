@@ -1,8 +1,10 @@
 <?php
 
 return [
+    'consent_version' => env('REGISTRATION_CONSENT_VERSION', '2026-06-24'),
     'terms_version' => env('REGISTRATION_TERMS_VERSION', '2026-06-22'),
     'privacy_version' => env('REGISTRATION_PRIVACY_VERSION', '2026-06-22'),
+    'ai_usage_version' => env('REGISTRATION_AI_USAGE_VERSION', '2026-06-24'),
 
     'rate_limits' => [
         'per_ip_per_hour' => (int) env('REGISTRATION_PER_IP_PER_HOUR', 5),

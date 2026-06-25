@@ -1,7 +1,7 @@
 # PsyScenario 项目上下文
 
 最后更新：2026-06-24
-当前分支：`feature/llm-diagnostics-analytics`
+当前分支：`feature/privacy-data-lifecycle`
 
 ## 文档职责
 
@@ -49,7 +49,7 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 学员准入与数据归属：
 
 - 公开注册已开放，`/register` 注册成功后进入邮箱验证流程；公开注册用户固定为非管理员。
-- 注册要求同意当前版本的用户协议与隐私政策，并通过专用 IP/邮箱限流、Turnstile 和高风险邮箱域名控制。
+- 注册要求同意当前版本的用户协议、隐私政策和 AI 使用说明，并快照 `consent_version`、`terms_version`、`privacy_version`、`ai_usage_version` 和 `consented_at`。注册继续通过专用 IP/邮箱限流、Turnstile 和高风险邮箱域名控制。
 - 注册记录来源、首触 UTM、来源站点和关键转化事件，不记录训练消息或 Prompt 正文。
 - 普通账户同时受每小时、每日、每月训练次数，每日/月 Token 额度和最大处理中会话数限制；同一 IP 下的登录用户共享小时限流桶。
 - 学员在场景选择页和“我的训练”页面可查看剩余训练次数、Token 余额、处理中会话和当前 Live/Fake 模式；额度不足时任务入队前拒绝并显示明确原因。
@@ -60,6 +60,8 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 - 新训练会话通过 `training_sessions.user_id` 绑定学员；该字段保持 nullable 以兼容历史匿名记录。
 - `TrainingSessionPolicy` 是会话所有权授权的统一入口。历史匿名记录只允许管理员查看，不会自动转移给学员。
 - 学员可在 `/training/sessions` 查看历史、继续未完成训练、查看报告或删除记录。
+- 学员可在 `/settings/data` 下载自己的训练数据 JSON，或批量删除训练会话、轮次、反馈和报告。删除会保留无正文的 LLM 用量台账，但会清空这些台账的用户、会话和轮次关联。
+- 删除账号时会先执行同一套训练数据清理逻辑，再删除账号本身。
 
 当前会话状态：
 
@@ -68,6 +70,14 @@ PsyScenario 是一个 Laravel 13 + Inertia Vue 3 应用，用于 AI 辅助的心
 - 终止：`completed`、`failed`、`safety_hold`
 
 轮次存储在独立的 `training_rounds` 记录中。学员消息提交后先创建 `safety_processing` 轮次，由 `ClassifyTrainingRoundSafety` 在 `training` 队列异步分类；正常或需关注内容再投递角色扮演生成，紧急内容进入 `safety_hold`。分类与生成任务均在持久化前重新校验状态。处理中状态具备过期恢复，失败目标或报告可重试，失败安全分类或轮次生成会将会话恢复为可交互状态。
+
+### 隐私、告知与数据生命周期
+
+- 公开页面包含 `/terms`、`/privacy`、`/ai-usage`。AI 使用说明明确训练数据发送给当前第三方 LLM 的范围，并说明管理员审查边界。
+- `training:prune-expired` 会删除 `expires_at <= now()` 且不处于处理中状态的训练会话，并解绑相关 LLM ledger 的用户/训练引用。
+- Scheduler 每日执行 `training:prune-expired`，并使用 `withoutOverlapping()`。
+- 后台训练详情仍在 `access-admin` 边界内，但训练原文、角色回复、反馈和报告正文需要额外的 `review-training-content` Gate。没有审查权限的管理员只能看到状态、场景、轮次编号和 LLM 用量摘要。
+- 管理员命令支持通过 `--review-training-content` 创建或授予训练内容审查权限。
 
 ### 队列与 Horizon
 
@@ -183,7 +193,7 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 - Horizon 队列监控
 - LLM 用量分析
 
-公开注册已开放，但不会授予管理员权限。后台统一使用 `User::isAdministrator()` 与 `access-admin` Gate；所有后台路由同时经过 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。Horizon 的 `viewHorizon` Gate 委托相同能力。
+公开注册已开放，但不会授予管理员权限。后台统一使用 `User::isAdministrator()` 与 `access-admin` Gate；所有后台路由同时经过 `auth`、`verified`、`can:access-admin` 和 `AuditAdminRequest`。Horizon 的 `viewHorizon` Gate 委托相同能力。训练内容正文查看由额外的 `review-training-content` Gate 控制。
 
 学员管理支持创建账号、发送或重发密码设置与邮箱验证邀请、管理员标记邮箱已验证。相关操作写入 `admin_audit_logs`。
 
@@ -191,7 +201,9 @@ sail artisan safety:seed-keywords --category=suicide --dry-run
 
 ```bash
 sail artisan user:create-admin user@example.com --name="管理员"
+sail artisan user:create-admin user@example.com --name="管理员" --review-training-content
 sail artisan user:grant-admin user@example.com
+sail artisan user:grant-admin user@example.com --review-training-content
 sail artisan user:grant-admin user@example.com --revoke
 ```
 
@@ -204,6 +216,8 @@ sail artisan user:grant-admin user@example.com --revoke
 - `app/Models/TrainingSession.php`
 - `app/Models/TrainingRound.php`
 - `app/Actions/Training/RecoverStaleTrainingSession.php`
+- `app/Actions/Training/DeleteUserTrainingData.php`
+- `app/Console/Commands/PruneExpiredTrainingDataCommand.php`
 - `app/Jobs/GenerateTrainingGoals.php`
 - `app/Jobs/ClassifyTrainingRoundSafety.php`
 - `app/Jobs/GenerateTrainingRound.php`
@@ -224,7 +238,9 @@ sail artisan user:grant-admin user@example.com --revoke
 - `resources/js/pages/training/Show.vue`
 - `resources/js/pages/admin/usage-controls/Edit.vue`
 - `app/Http/Controllers/Admin/LlmUsageController.php`
+- `app/Http/Controllers/Settings/DataController.php`
 - `resources/js/pages/admin/llm-usage/Index.vue`
+- `resources/js/pages/settings/Data.vue`
 
 ### Prompt 工程化
 
@@ -274,6 +290,7 @@ sail artisan user:grant-admin user@example.com --revoke
 - `app/Providers/HorizonServiceProvider.php`
 - `app/Http/Controllers/QueueMonitorController.php`
 - `compose.yaml`
+- `routes/console.php`
 
 ### 后台授权与审计
 
@@ -316,7 +333,10 @@ sail artisan user:grant-admin user@example.com --revoke
 - `resources/js/pages/auth/Register.vue`
 - `resources/js/pages/legal/Terms.vue`
 - `resources/js/pages/legal/Privacy.vue`
+- `resources/js/pages/legal/AiUsage.vue`
 - `tests/Feature/Auth/RegistrationTest.php`
+- `tests/Feature/SettingsDataTest.php`
+- `tests/Feature/PruneExpiredTrainingDataTest.php`
 - `tests/Feature/RegistrationProtectionTest.php`
 - `tests/Feature/TrainingQuotaTest.php`
 - `tests/Feature/LlmBudgetTest.php`
@@ -350,18 +370,19 @@ sail artisan user:grant-admin user@example.com --revoke
 - `2026_06_24_022415_add_diagnostics_to_llm_usage_ledgers_table.php`
 - `2026_06_24_022415_add_pricing_to_llm_providers_table.php`
 - `2026_06_24_022415_create_llm_budget_alerts_table.php`
+- `2026_06_24_104653_add_consent_versions_to_users_table.php`
+- `2026_06_24_105311_add_training_review_permission_to_users_table.php`
 
-截至 2026-06-22 的迁移已在 Sail MySQL 执行。本分支新增迁移已通过 SQLite 测试数据库验证，尚未单独在本地 Sail MySQL 执行。
+本分支新增同意版本和训练内容审查权限迁移已在本地 Sail MySQL 执行，并通过 SQLite 测试数据库验证。
 
 ## 最新验证结果
 
-- Pest：247 通过，4 跳过，1333 断言
-- Larastan：0 错误
+- 本分支相关 Pest：41 通过，306 断言
 - Laravel Pint：通过
-- 全量 Vue/TypeScript 类型检查、ESLint 通过
-- `git diff --check`：通过
-- Wayfinder 已在 Sail 内重新生成，包含 LLM 用量后台路由
-- Sail 前端生产构建通过；保留已知 Rolldown `INVALID_ANNOTATION` 警告
+- Vue/TypeScript 类型检查：通过
+- Wayfinder 已在 Sail 内重新生成，包含 AI 使用说明、设置数据页和后台训练详情相关路由
+- `schedule:list` 已确认每日 `training:prune-expired`
+- 本分支尚未重新运行 Larastan、ESLint、全量 Pest 或 Sail 前端生产构建
 - Vite 生产构建跳过 Wayfinder 插件自动生成；路由变更后继续按规则显式运行 `sail artisan wayfinder:generate --with-form --no-interaction`。
 
 配额设置、用量归属和 Provider 限流迁移已在本地 Sail MySQL 执行。
@@ -377,7 +398,7 @@ sail artisan user:grant-admin user@example.com --revoke
 - `safety_keywords` 词典当前通过命令和后台手动管理，后续可接入自动学习闭环（LLM 分类时自动建议新词）。
 - 配置生产环境 Horizon 进程监控和告警。
 - 审查并处理当前 Guzzle 安全公告。
-- 添加过期训练会话、轮次、评估和 LLM 调用记录的保留清理。
+- 后续仍可补充 Prompt 评估记录、长期 LLM ledger 汇总和产品分析事件的分级保留策略。
 
 ## 新对话交接步骤
 

@@ -40,7 +40,13 @@ defineProps<{ version: string }>();
                 <section>
                     <h2 class="font-semibold">内容责任</h2>
                     <p class="mt-2 text-muted-foreground">
-                        请勿提交他人身份信息、违法内容或与训练无关的敏感资料。系统可能对内容进行安全分类。
+                        请勿提交他人身份信息、违法内容或与训练无关的敏感资料。系统会对训练内容进行安全分类，并可能在必要时由具备审查权限的管理员查看训练内容。
+                    </p>
+                </section>
+                <section>
+                    <h2 class="font-semibold">训练数据</h2>
+                    <p class="mt-2 text-muted-foreground">
+                        学员可以下载或删除自己的训练数据。删除账号时，系统会同步删除或匿名化与账号关联的训练数据，法律要求或安全审计需要保留的最小记录除外。
                     </p>
                 </section>
                 <section>

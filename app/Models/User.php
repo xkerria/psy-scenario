@@ -21,11 +21,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property bool $is_admin
+ * @property bool $can_review_training_content
  * @property string|null $invited_by_user_id
  * @property Carbon|null $invited_at
  * @property string $registration_source
+ * @property string|null $consent_version
  * @property string|null $terms_version
  * @property string|null $privacy_version
+ * @property string|null $ai_usage_version
  * @property Carbon|null $consented_at
  * @property string|null $utm_source
  * @property string|null $utm_medium
@@ -50,6 +53,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isAdministrator(): bool
     {
         return $this->is_admin;
+    }
+
+    public function canReviewTrainingContent(): bool
+    {
+        return $this->isAdministrator() && $this->can_review_training_content;
     }
 
     /**
@@ -86,6 +94,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'is_admin' => 'boolean',
+            'can_review_training_content' => 'boolean',
             'invited_at' => 'datetime',
             'consented_at' => 'datetime',
             'password' => 'hashed',

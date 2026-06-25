@@ -66,6 +66,7 @@ class AppServiceProvider extends ServiceProvider
     private function configureAuthorization(): void
     {
         Gate::define('access-admin', fn (User $user): bool => $user->isAdministrator());
+        Gate::define('review-training-content', fn (User $user): bool => $user->canReviewTrainingContent());
     }
 
     private function configureLlmProviderRateLimit(): void

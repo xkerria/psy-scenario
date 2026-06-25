@@ -40,6 +40,9 @@ Route::inertia('terms', 'legal/Terms', [
 Route::inertia('privacy', 'legal/Privacy', [
     'version' => config('registration.privacy_version'),
 ])->name('privacy');
+Route::inertia('ai-usage', 'legal/AiUsage', [
+    'version' => config('registration.ai_usage_version'),
+])->name('ai-usage');
 
 Route::get('training', [TrainingController::class, 'index'])->name('training.index');
 

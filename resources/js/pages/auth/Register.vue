@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { login, privacy, terms } from '@/routes';
+import { aiUsage, login, privacy, terms } from '@/routes';
 import { store } from '@/routes/register';
 
 declare global {
@@ -32,8 +32,10 @@ const props = defineProps<{
     passwordRules: string;
     turnstileEnabled: boolean;
     turnstileSiteKey: string | null;
+    consentVersion: string;
     termsVersion: string;
     privacyVersion: string;
+    aiUsageVersion: string;
 }>();
 
 defineOptions({
@@ -53,6 +55,7 @@ const form = useForm({
     password_confirmation: '',
     terms_accepted: false,
     privacy_accepted: false,
+    ai_usage_accepted: false,
     turnstile_token: '',
 });
 
@@ -229,6 +232,30 @@ const submit = () => {
                     </span>
                 </label>
                 <InputError :message="form.errors.privacy_accepted" />
+
+                <label class="flex items-start gap-3">
+                    <input
+                        v-model="form.ai_usage_accepted"
+                        class="mt-1"
+                        type="checkbox"
+                    />
+                    <span>
+                        我已阅读并同意
+                        <Link
+                            :href="aiUsage()"
+                            class="font-medium text-primary underline"
+                            target="_blank"
+                        >
+                            AI 使用说明
+                        </Link>
+                        （版本 {{ aiUsageVersion }}）
+                    </span>
+                </label>
+                <InputError :message="form.errors.ai_usage_accepted" />
+
+                <p class="text-xs text-muted-foreground">
+                    本次同意记录版本：{{ consentVersion }}
+                </p>
             </div>
 
             <div v-if="turnstileEnabled" class="grid gap-2">
@@ -243,6 +270,7 @@ const submit = () => {
                     form.processing ||
                     !form.terms_accepted ||
                     !form.privacy_accepted ||
+                    !form.ai_usage_accepted ||
                     (turnstileEnabled && !form.turnstile_token)
                 "
             >

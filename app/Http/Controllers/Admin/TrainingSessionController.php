@@ -156,14 +156,17 @@ class TrainingSessionController extends Controller
      */
     private function detail(TrainingSession $session): array
     {
+        $canReviewTrainingContent = Gate::allows('review-training-content');
+
         return [
             ...$this->summary($session),
+            'can_review_training_content' => $canReviewTrainingContent,
             'topic_version' => $session->topic->version,
             'scenario_description' => $session->scenario->description,
             'situation_prompt' => $session->scenario->situation_prompt,
-            'original_response' => $session->original_response,
-            'opening_message' => $session->opening_message,
-            'report' => $session->report,
+            'original_response' => $canReviewTrainingContent ? $session->original_response : null,
+            'opening_message' => $canReviewTrainingContent ? $session->opening_message : null,
+            'report' => $canReviewTrainingContent ? $session->report : null,
             'prompt_version' => $session->prompt_version,
             'feedback_error' => $session->feedback_error,
             'feedback_started_at' => $session->feedback_started_at?->toISOString(),
@@ -174,9 +177,9 @@ class TrainingSessionController extends Controller
                 'id' => $round->id,
                 'round_number' => $round->round_number,
                 'status' => $round->status,
-                'user_message' => $round->user_message,
-                'roleplay_response' => $round->roleplay_response,
-                'coach_feedback' => $round->coach_feedback,
+                'user_message' => $canReviewTrainingContent ? $round->user_message : null,
+                'roleplay_response' => $canReviewTrainingContent ? $round->roleplay_response : null,
+                'coach_feedback' => $canReviewTrainingContent ? $round->coach_feedback : null,
                 'error' => $round->error,
                 'provider' => $round->feedback_provider,
                 'model' => $round->feedback_model,

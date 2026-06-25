@@ -72,7 +72,7 @@ test('administrators can view and filter training sessions', function () {
 
 test('administrators can view full training session details', function () {
     $this->withoutVite();
-    $user = User::factory()->administrator()->create();
+    $user = User::factory()->trainingContentReviewer()->create();
     $trainingSession = createAdminVisibleTrainingSession([
         'status' => TrainingSession::STATUS_COMPLETED,
         'completed_rounds' => 1,
@@ -113,8 +113,38 @@ test('administrators can view full training session details', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/training-sessions/Show')
             ->where('trainingSession.id', $trainingSession->id)
+            ->where('trainingSession.can_review_training_content', true)
             ->where('trainingSession.original_response', '你能不能小声一点？')
             ->where('trainingSession.rounds.0.coach_feedback.score', 7)
             ->has('trainingSession.llm_calls', 1),
+        );
+});
+
+test('administrators without review permission cannot view training content', function () {
+    $this->withoutVite();
+    $user = User::factory()->administrator()->create();
+    $trainingSession = createAdminVisibleTrainingSession([
+        'status' => TrainingSession::STATUS_COMPLETED,
+        'completed_rounds' => 1,
+    ]);
+
+    $trainingSession->rounds()->create([
+        'round_number' => 1,
+        'status' => 'completed',
+        'user_message' => '这段学员原文需要隐藏。',
+        'roleplay_response' => '这段角色回复需要隐藏。',
+        'coach_feedback' => ['score' => 7],
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('admin.training-sessions.show', $trainingSession))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/training-sessions/Show')
+            ->where('trainingSession.can_review_training_content', false)
+            ->where('trainingSession.original_response', null)
+            ->where('trainingSession.rounds.0.user_message', null)
+            ->where('trainingSession.rounds.0.roleplay_response', null)
+            ->where('trainingSession.rounds.0.coach_feedback', null),
         );
 });

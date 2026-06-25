@@ -67,8 +67,10 @@ class FortifyServiceProvider extends ServiceProvider
                 'passwordRules' => Password::defaults()->toPasswordRulesString(),
                 'turnstileEnabled' => (bool) config('registration.turnstile.enabled'),
                 'turnstileSiteKey' => config('registration.turnstile.site_key'),
+                'consentVersion' => config('registration.consent_version'),
                 'termsVersion' => config('registration.terms_version'),
                 'privacyVersion' => config('registration.privacy_version'),
+                'aiUsageVersion' => config('registration.ai_usage_version'),
             ]);
         });
 

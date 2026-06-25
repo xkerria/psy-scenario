@@ -14,6 +14,7 @@ function validRegistrationPayload(array $overrides = []): array
         'password_confirmation' => 'StrongPassword123!',
         'terms_accepted' => true,
         'privacy_accepted' => true,
+        'ai_usage_accepted' => true,
         'turnstile_token' => '',
         ...$overrides,
     ];
@@ -26,8 +27,10 @@ test('registration screen can be rendered', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('auth/Register')
+            ->where('consentVersion', config('registration.consent_version'))
             ->where('termsVersion', config('registration.terms_version'))
-            ->where('privacyVersion', config('registration.privacy_version')),
+            ->where('privacyVersion', config('registration.privacy_version'))
+            ->where('aiUsageVersion', config('registration.ai_usage_version')),
         );
 });
 
@@ -42,8 +45,10 @@ test('user can register and is redirected to email verification', function () {
     expect($user->isAdministrator())->toBeFalse()
         ->and($user->hasVerifiedEmail())->toBeFalse()
         ->and($user->registration_source)->toBe('public')
+        ->and($user->consent_version)->toBe(config('registration.consent_version'))
         ->and($user->terms_version)->toBe(config('registration.terms_version'))
         ->and($user->privacy_version)->toBe(config('registration.privacy_version'))
+        ->and($user->ai_usage_version)->toBe(config('registration.ai_usage_version'))
         ->and($user->consented_at)->not->toBeNull();
 });
 
