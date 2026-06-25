@@ -1,10 +1,12 @@
 <?php
 
 use App\Actions\Training\EnsureDefaultTrainingCatalog;
+use App\Models\LlmUsageLedger;
 use App\Models\RiskEvent;
 use App\Models\TrainingSession;
 use App\Models\User;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('repeated training messages are rejected and recorded', function () {
     Queue::fake();
@@ -63,4 +65,43 @@ test('frozen learner cannot log in or create training', function () {
         ])->assertSessionHasErrors('email');
 
     $this->assertGuest();
+});
+
+test('administrator can view high usage users and abnormal ips', function () {
+    $administrator = User::factory()->administrator()->create();
+    $learner = User::factory()->create([
+        'registration_device_hash' => hash('sha256', 'device-a'),
+    ]);
+    User::factory()->create([
+        'registration_device_hash' => hash('sha256', 'device-a'),
+    ]);
+
+    LlmUsageLedger::factory()->create([
+        'user_id' => $learner->id,
+        'charged_tokens' => 3000,
+        'ip_address_hash' => hash('sha256', '127.0.0.1'),
+    ]);
+
+    RiskEvent::query()->create([
+        'user_id' => $learner->id,
+        'type' => RiskEvent::TYPE_REPEAT_CONTENT,
+        'severity' => 'high',
+        'ip_hash' => hash('sha256', '127.0.0.1'),
+        'device_hash' => hash('sha256', 'device-a'),
+        'metadata' => ['scope' => 'test'],
+        'occurred_at' => now(),
+    ]);
+
+    $this->withoutVite();
+    $this->actingAs($administrator)
+        ->get(route('admin.risk-controls.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/risk/Index')
+            ->has('highUsageUsers', 1)
+            ->where('highUsageUsers.0.user_id', $learner->id)
+            ->has('abnormalIps', 1)
+            ->has('bulkDevices', 1)
+            ->has('recentEvents', 1),
+        );
 });

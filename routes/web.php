@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ActivatePromptTemplateController;
 use App\Http\Controllers\Admin\ArchivePromptTemplateController;
 use App\Http\Controllers\Admin\DeletePromptTemplateController;
+use App\Http\Controllers\Admin\FreezeLearnerController;
 use App\Http\Controllers\Admin\InviteLearnerController;
 use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LlmModeController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Admin\PromptTemplateController as AdminPromptTemplateCo
 use App\Http\Controllers\Admin\PromptTemplateEvaluationController;
 use App\Http\Controllers\Admin\RegenerateSafetyKeywordsController;
 use App\Http\Controllers\Admin\RestorePromptTemplateController;
+use App\Http\Controllers\Admin\RiskControlController;
 use App\Http\Controllers\Admin\SafetyKeywordController;
 use App\Http\Controllers\Admin\TrainingSessionController as AdminTrainingSessionController;
 use App\Http\Controllers\Admin\UsageControlController;
@@ -94,6 +96,12 @@ Route::middleware(['auth', 'verified', 'can:access-admin', AuditAdminRequest::cl
         ->name('admin.learners.invite');
     Route::post('admin/learners/{learner}/verify-email', VerifyLearnerEmailController::class)
         ->name('admin.learners.verify-email');
+    Route::patch('admin/learners/{learner}/freeze', FreezeLearnerController::class)
+        ->middleware('throttle:20,1')
+        ->name('admin.learners.freeze');
+
+    Route::get('admin/risk-controls', RiskControlController::class)
+        ->name('admin.risk-controls.index');
 
     Route::get('admin/prompt-evaluations', [AdminPromptEvaluationController::class, 'index'])
         ->name('admin.prompt-evaluations.index');

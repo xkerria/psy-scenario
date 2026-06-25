@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { CheckCircle2, Clock3, Mail, Send, UserPlus, Users } from '@lucide/vue';
+import {
+    CheckCircle2,
+    Clock3,
+    Mail,
+    Send,
+    ShieldBan,
+    ShieldCheck,
+    UserPlus,
+    Users,
+} from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +17,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { index, invite, store, verifyEmail } from '@/routes/admin/learners';
+import {
+    freeze,
+    index,
+    invite,
+    store,
+    verifyEmail,
+} from '@/routes/admin/learners';
 
 type Learner = {
     id: string;
@@ -17,6 +32,8 @@ type Learner = {
     registration_source: string;
     email_verified_at: string | null;
     invited_at: string | null;
+    frozen_at: string | null;
+    frozen_reason: string | null;
     training_sessions_count: number;
     created_at: string | null;
 };
@@ -37,6 +54,7 @@ defineProps<{
         verified: number;
         pending: number;
         active: number;
+        frozen: number;
     };
 }>();
 
@@ -72,6 +90,13 @@ const markVerified = (learner: Learner) => {
     router.post(verifyEmail(learner.id));
 };
 
+const toggleFrozen = (learner: Learner) => {
+    router.patch(freeze(learner.id), {
+        frozen: !learner.frozen_at,
+        reason: learner.frozen_at ? null : '管理员手动冻结',
+    });
+};
+
 const formatDate = (value: string | null): string => {
     if (!value) {
         return '—';
@@ -93,7 +118,7 @@ const formatDate = (value: string | null): string => {
     <div class="flex h-full flex-1 flex-col gap-6 overflow-x-auto p-4">
         <Heading
             title="邀请制学员"
-            description="创建学员账号、发送密码设置邀请，并管理邮箱验证状态。公开注册保持关闭。"
+            description="创建学员账号、发送密码设置邀请，管理邮箱验证和异常账户冻结状态。"
         />
 
         <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -133,12 +158,12 @@ const formatDate = (value: string | null): string => {
             <Card>
                 <CardContent class="flex items-center justify-between p-4">
                     <div>
-                        <p class="text-sm text-muted-foreground">已有训练</p>
+                        <p class="text-sm text-muted-foreground">冻结账号</p>
                         <p class="mt-2 text-2xl font-semibold">
-                            {{ stats.active }}
+                            {{ stats.frozen }}
                         </p>
                     </div>
-                    <UserPlus class="size-5 text-muted-foreground" />
+                    <ShieldBan class="size-5 text-muted-foreground" />
                 </CardContent>
             </Card>
         </section>
@@ -219,6 +244,7 @@ const formatDate = (value: string | null): string => {
                         <tr>
                             <th class="px-4 py-3 font-medium">学员</th>
                             <th class="px-4 py-3 font-medium">邮箱状态</th>
+                            <th class="px-4 py-3 font-medium">账号状态</th>
                             <th class="px-4 py-3 font-medium">来源</th>
                             <th class="px-4 py-3 font-medium">邀请时间</th>
                             <th class="px-4 py-3 font-medium">训练次数</th>
@@ -249,6 +275,25 @@ const formatDate = (value: string | null): string => {
                                             : '待验证'
                                     }}
                                 </Badge>
+                            </td>
+                            <td class="px-4 py-3">
+                                <Badge
+                                    :variant="
+                                        learner.frozen_at
+                                            ? 'default'
+                                            : 'outline'
+                                    "
+                                >
+                                    {{
+                                        learner.frozen_at ? '已冻结' : '正常'
+                                    }}
+                                </Badge>
+                                <p
+                                    v-if="learner.frozen_reason"
+                                    class="mt-1 max-w-48 truncate text-xs text-muted-foreground"
+                                >
+                                    {{ learner.frozen_reason }}
+                                </p>
                             </td>
                             <td class="px-4 py-3">
                                 <Badge variant="outline">
@@ -289,12 +334,35 @@ const formatDate = (value: string | null): string => {
                                         <Mail class="size-4" />
                                         标记已验证
                                     </Button>
+                                    <Button
+                                        size="sm"
+                                        :variant="
+                                            learner.frozen_at
+                                                ? 'secondary'
+                                                : 'outline'
+                                        "
+                                        @click="toggleFrozen(learner)"
+                                    >
+                                        <component
+                                            :is="
+                                                learner.frozen_at
+                                                    ? ShieldCheck
+                                                    : ShieldBan
+                                            "
+                                            class="size-4"
+                                        />
+                                        {{
+                                            learner.frozen_at
+                                                ? '解冻'
+                                                : '冻结'
+                                        }}
+                                    </Button>
                                 </div>
                             </td>
                         </tr>
                         <tr v-if="learners.data.length === 0">
                             <td
-                                colspan="6"
+                                colspan="7"
                                 class="px-4 py-10 text-center text-muted-foreground"
                             >
                                 尚未创建学员账号。

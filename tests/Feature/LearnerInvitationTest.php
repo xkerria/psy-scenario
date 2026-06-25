@@ -5,6 +5,7 @@ use App\Http\Requests\Admin\StoreLearnerRequest;
 use App\Http\Requests\Admin\VerifyLearnerEmailRequest;
 use App\Http\Requests\AdminFormRequest;
 use App\Models\AdminAuditLog;
+use App\Models\RiskEvent;
 use App\Models\User;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -79,6 +80,33 @@ test('administrator can resend an invitation and manually verify a learner email
     Event::assertDispatched(Verified::class);
     expect(AdminAuditLog::query()->where('action', 'admin.learner.invitation_sent')->exists())->toBeTrue()
         ->and(AdminAuditLog::query()->where('action', 'admin.learner.email_verified')->exists())->toBeTrue();
+});
+
+test('administrator can freeze and unfreeze a learner account', function () {
+    $administrator = User::factory()->administrator()->create();
+    $learner = User::factory()->create();
+
+    $this->actingAs($administrator)
+        ->patch(route('admin.learners.freeze', $learner), [
+            'frozen' => true,
+            'reason' => '异常高频训练创建',
+        ])
+        ->assertRedirect();
+
+    $learner->refresh();
+
+    expect($learner->isFrozen())->toBeTrue()
+        ->and($learner->frozen_reason)->toBe('异常高频训练创建')
+        ->and(AdminAuditLog::query()->where('action', 'learner.frozen')->exists())->toBeTrue()
+        ->and(RiskEvent::query()->where('type', RiskEvent::TYPE_ACCOUNT_FROZEN)->exists())->toBeTrue();
+
+    $this->patch(route('admin.learners.freeze', $learner), [
+        'frozen' => false,
+        'reason' => null,
+    ])->assertRedirect();
+
+    expect($learner->refresh()->isFrozen())->toBeFalse()
+        ->and(AdminAuditLog::query()->where('action', 'learner.unfrozen')->exists())->toBeTrue();
 });
 
 test('non administrators cannot manage learners', function () {
